@@ -170,6 +170,10 @@ const ready = new Promise((res) => map.on('load', res)).then(async () => {
   const sat = SAT;
   document.getElementById('attrib').textContent = sat.attribution;
   map.addSource('sat', { type: 'raster', tiles: sat.tiles, tileSize: sat.tileSize, maxzoom: sat.maxzoom });
+  // Backdrop: the same imagery capped at zoom 3 (85 small tiles for the whole world). It sits under the real layer,
+  // so a tile that is still loading shows a blurry version instead of a black hole in the globe.
+  map.addSource('sat-low', { type: 'raster', tiles: sat.tiles, tileSize: sat.tileSize, maxzoom: 3 });
+  map.addLayer({ id: 'sat-low', type: 'raster', source: 'sat-low', paint: { 'raster-fade-duration': 0 } });
   map.addLayer({ id: 'sat', type: 'raster', source: 'sat', paint: { 'raster-fade-duration': 200 } });
   map.addSource('grat', { type: 'geojson', data: graticule() });
   map.addLayer({ id: 'grat', type: 'line', source: 'grat', paint: { 'line-color': '#fff', 'line-opacity': 0.18, 'line-width': 0.7 } });
@@ -276,7 +280,7 @@ function stopCamera() { cam.anim++; cam.idle = null; cam.user = false; }
 // Grabbing the map pauses the slow sway/spin so the drag isn't fought; the next slide resumes it.
 ['mousedown', 'touchstart', 'wheel'].forEach((ev) => map.on(ev, () => { cam.user = true; }));
 
-function travel({ center, zoom, pitch = 0, bearing = 0, sway = null, spin = 0, speed = 1, padding = cardPad() }, alive) {
+function travel({ center, zoom, pitch = 0, bearing = 0, sway = null, spin = 0, speed = 1, padding = cardPad(), padFrom = 0 }, alive) {
   stopCamera();
   const id = cam.anim;
   const c0 = map.getCenter(), z0 = map.getZoom(), p0 = map.getPitch(), b0 = map.getBearing(), pad0 = map.getPadding();
@@ -303,7 +307,8 @@ function travel({ center, zoom, pitch = 0, bearing = 0, sway = null, spin = 0, s
       const lv = smooth01(s / 0.38), tl = smooth01((s - 0.55) / 0.45);
       const pitchDirect = p0 + (pitch - p0) * s, pitchLevel = p0 * (1 - lv) + pitch * tl;
       const bearDirect = b0 + wrap180(bearing - b0) * s, bearLevel = b0 + wrap180(-b0) * lv + wrap180(bearing) * tl;
-      const pd = (k) => pad0[k] + (padding[k] - pad0[k]) * s;
+      const sp = padFrom ? smooth01((s - padFrom) / (1 - padFrom)) : s;   // padding can wait, then catch up
+      const pd = (k) => pad0[k] + (padding[k] - pad0[k]) * sp;
       map.jumpTo({
         center: c, zoom: z,
         pitch: pitchDirect + (pitchLevel - pitchDirect) * level,
@@ -356,7 +361,7 @@ function label(ll, html, color = '#fff', { away = null, anchor = 'right', gap = 
   setTimeout(() => el.classList.add('show'), 30 + delay);
   return L;
 }
-const ANCH = { right: [1, 0], left: [-1, 0], top: [0, -1], bottom: [0, 1] };
+const ANCH = { right: [1, 0], left: [-1, 0], top: [0, -1], bottom: [0, 1], 'bottom-right': [1, 0.9] };
 // Label sits beside its point: on the far side from `away` (so arrow-tip labels fan out), else by anchor.
 function placeLabel(L) {
   let [vx, vy] = ANCH[L.anchor] || ANCH.right;
@@ -852,7 +857,7 @@ const SCENES = {
     await ctx.fadeOthers(1600);
     ctx.fx(skyDome(100));
     await ctx.wait(2600);
-    ctx.label(Geo.destination(KAABA, 149, 100), 'Canopus Rises <small>149° · Along the Long Axis</small>', COLOR.lapis, { away: KAABA, gap: 18 });
+    ctx.label(Geo.destination(KAABA, 149, 100), 'Canopus Rises <small>149° · Along the Long Axis</small>', COLOR.lapis, { anchor: 'bottom-right', gap: 16 });   // below the star's rising path
     await ctx.wait(5600);
     ctx.label(Geo.destination(KAABA, 65, 100), 'Midsummer Sunrise <small>65° · Along the Short Axis</small>', COLOR.mecca, { away: KAABA, gap: 18 });
   },
@@ -871,10 +876,9 @@ const SCENES = {
   cordoba: (ctx) => building(ctx, SITES.cordoba, 'Great Mosque of Córdoba', { light: 150 }),
   scholars: async (ctx) => {
     await ctx.globe();
-    card.classList.add('hold');
+    // one flight: zooms out centred, and from 80% of the way the globe drifts left to make room for the card
     const none = { top: 0, left: 0, bottom: 0, right: 0 };
-    await ctx.travel({ center: [50, 36], zoom: globeZoom(36) + 0.55, padding: none });
-    await ctx.travel({ center: [50, 36], zoom: globeZoom(36) + 0.55, padding: { ...none, right: innerWidth * 0.46 } });
+    await ctx.travel({ center: [50, 36], zoom: globeZoom(36) + 0.55, padding: { ...none, right: innerWidth * 0.46 }, padFrom: 0.8 });
     if (!ctx.alive()) return;
     card.classList.remove('hold'); card.classList.remove('enter'); void card.offsetWidth; card.classList.add('enter');
     const pts = [
@@ -934,8 +938,8 @@ async function go(i) {
   if (map.getSource('finale')) map.getSource('finale').setData({ type: 'FeatureCollection', features: [] });
   fx.clear(); spot.off(); mathState.on = false; mathPanel.classList.remove('on');
   if (map.getLayer('bldg')) map.setPaintProperty('bldg', 'fill-extrusion-opacity', BLDG_OPACITY);
-  card.classList.remove('hold');
   const s = state.slides[i];
+  card.classList.toggle('hold', s.scene === 'scholars');   // the scholars card waits for the globe
   document.body.classList.toggle('cover', s.scene === 'cover');
   renderCard(s);
   notesEl.innerHTML = `<b>${i + 1}/${state.slides.length}</b> ${s.notes || ''}`;
