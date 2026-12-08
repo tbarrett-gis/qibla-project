@@ -33,7 +33,7 @@ process.on('SIGINT', () => { restore(); out('\n' + dim('  [qibla] received SIGIN
 const SPIN = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
 const LABEL_W = 40;
 let stepNo = 0;
-const TOTAL = 16;
+const TOTAL = 15;
 
 function row(icon, label, detail, time = '') {
   const n = dim(`[${String(stepNo).padStart(2, '0')}/${TOTAL}]`);
@@ -230,20 +230,6 @@ await step('Probing imagery tile server', async () => {
     const r = await timedFetch('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/2/1/1');
     return r.status === 200 ? `Esri World Imagery · HTTP ${r.status} · ${r.ms} ms` : { warn: `Esri World Imagery · HTTP ${r.status}` };
   } catch { return { warn: 'unreachable · map tiles will not load (check Wi-Fi)' }; }
-});
-
-await step('Verifying ion satellite token', async () => {
-  const tok = (read('config.js').match(/ionToken:\s*'([^']*)'/) || [])[1];
-  if (!tok) return { warn: 'not set · using Esri imagery' };
-  try {
-    // Send the same Origin/Referer the browser will, so tokens restricted to localhost validate.
-    const origin = `http://localhost:${PORT}`;
-    const r = await timedFetch(`https://api.cesium.com/v1/assets/3830182/endpoint?access_token=${encodeURIComponent(tok)}`, { headers: { Origin: origin, Referer: origin + '/', Accept: 'application/json' } });
-    if (r.status === 200) return `valid · Google satellite online · ${r.ms} ms`;
-    if (r.status === 404) return { warn: 'valid token, but add Google Maps 2D Satellite from the Asset Depot' };
-    if (r.status === 403) return { warn: 'HTTP 403 · check the token\'s Allowed URLs include ' + origin };
-    return { warn: `rejected · HTTP ${r.status}` };
-  } catch { return { warn: 'could not reach api.cesium.com' }; }
 });
 
 await step('Binding HTTP server', async () => { await listen(); return `0.0.0.0:${PORT} · static · no-cache`; });

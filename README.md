@@ -26,7 +26,6 @@ updates in a minute or two.
 | `slides.md` | **all slide text** and speaker notes |
 | `src/app.js` | engine: map, camera flights, arrows, labels, the flat-to-globe wrap, and each slide's scene |
 | `src/style.css` | the look |
-| `config.js` | Cesium ion token for Google satellite imagery (falls back to Esri) |
 | `data/` | Natural Earth cities (finale), image credits |
 | `img/` | Wikimedia Commons images (credits in `img/credits.json`) |
 | `scripts/serve.mjs` | local server with the terminal boot sequence: `npm run dev` |

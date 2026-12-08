@@ -79,7 +79,39 @@ body.cover #card, body.hide-card #card, #card:empty { opacity: 0; pointer-events
 #notes { position: fixed; z-index: 30; left: 24px; top: 24px; max-width: 46vw; padding: 14px 18px; background: rgba(0,0,0,.88); color: #f3efe6; font-size: 16px; line-height: 1.5; }
 #attrib { position: fixed; z-index: 6; right: 8px; bottom: 4px; font-size: 10px; color: var(--muted); opacity: .6; }
 
-/* finale comets: a 2D canvas over the map */
-#comets { position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .8s; }
-#comets.on { opacity: 1; }
+/* overlay canvas (comets, sky dome): explicit size, or a canvas shows at its pixel size (2x on retina) */
+#fx { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .8s; }
+#fx.on { opacity: 1; }
 .maplibregl-canvas { cursor: grab; } .maplibregl-canvas:active { cursor: grabbing; }
+
+/* spotlight: lives inside the map, above the canvas and under the labels */
+#spot { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 1.4s ease; }
+#spot.on { opacity: 1; }
+
+/* the math demo: its own canvas in "space"; the map fades out under it */
+#map { transition: opacity 1.6s ease; }
+body.mathmode #map { opacity: 0; }
+#math { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; z-index: 4; opacity: 0; pointer-events: none; transition: opacity 1.6s ease; cursor: crosshair; }
+#math.on { opacity: 1; pointer-events: auto; }
+#mathpanel { position: fixed; z-index: 5; right: 5vw; top: 8vh; width: min(420px, 34vw); padding: 18px 22px; background: rgba(8,11,18,.78);
+  border-left: 2px solid var(--mecca); opacity: 0; transform: translateY(8px); transition: opacity 1s, transform 1s; pointer-events: none; }
+#mathpanel.on { opacity: 1; transform: none; }
+#mathpanel .mp-k { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 2px 0 8px; }
+#mathpanel .mp-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+#mathpanel .mp-row span { padding: 3px 8px; border: 1px solid #ffffff55; font-size: 14px; }
+#mathpanel .mp-row .l { border-color: #7fb0ff; color: #a9c8ff; }
+#mathpanel .mp-f { font: 500 clamp(16px, 2.2vh, 21px)/1.4 var(--serif); margin: 4px 0 12px; color: #fff; }
+#mathpanel .mp-f i { color: var(--mecca); }
+
+/* wide card: the scholars and the sources */
+#card.wide { width: 88vw; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin: 10px 0 4px; }
+.tile img { width: 100%; height: clamp(110px, 17vh, 190px); object-fit: cover; display: block; filter: saturate(.9); }
+.tile .tn { font: 600 clamp(16px, 2.1vh, 20px)/1.2 var(--serif); margin: 9px 0 2px; }
+.tile .td { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.tile p { font-size: clamp(13px, 1.65vh, 15.5px) !important; line-height: 1.42 !important; margin: 0 !important; }
+.tile b { color: var(--mecca); font-weight: 600; }
+#card.wide .cols { columns: 2; column-gap: 48px; font-size: clamp(12px, 1.6vh, 14.5px); line-height: 1.45; }
+#card.wide .cols p { font-size: inherit; margin: 0 0 7px; break-inside: avoid; }
+#card.wide .cols h3 { font: 600 13px var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--mecca); margin: 0 0 8px; }
+.kaaba-key { float: right; width: 150px; margin: 0 0 6px 18px; }
