@@ -9,9 +9,9 @@ const CFG = window.QIBLA_CONFIG || {};
 const KAABA = [39.82618, 21.42252];
 const SITES = {
   provo: [-111.6585, 40.2338],
-  hagia: { ll: [28.979836, 41.008599], axis: 124 },
-  suley: { ll: [28.963643, 41.016392], axis: 138 },
-  cordoba: { ll: [-4.77957, 37.878638], axis: 150 },
+  hagia: { key: 'hagia', ll: [28.979836, 41.008599], axis: 124 },
+  suley: { key: 'suley', ll: [28.963643, 41.016392], axis: 138 },
+  cordoba: { key: 'cordoba', ll: [-4.77957, 37.878638], axis: 150 },
   baghdad: [44.3661, 33.3152],
   samarkand: [67.0058, 39.6744],
 };
@@ -107,7 +107,8 @@ const map = new ml.Map({
     transition: { duration: 0, delay: 0 },   // we animate the wrap ourselves, frame by frame
     projection: { type: ['interpolate', ['linear'], ['global-state', 'globe'], 0, 'mercator', 1, 'vertical-perspective'] },
   },
-  center: [0, 15], zoom: 1.4, interactive: false, attributionControl: false,
+  center: [0, 15], zoom: 1.4, attributionControl: false,
+  interactive: true, keyboard: false, doubleClickZoom: false, boxZoom: false,   // drag / scroll / right-drag to tilt
   renderWorldCopies: false, maxPitch: 75, canvasContextAttributes: { antialias: true },
   // We drive the camera ourselves; MapLibre's default clamp would stop the flat world zooming out inside its frame.
   transformConstrain: (center, zoom) => ({ center, zoom }),
@@ -135,6 +136,17 @@ function redraw() {
   const src = map.getSource('draw');
   if (src) src.setData({ type: 'FeatureCollection', features: draw.feats.flatMap((f) => f()) });
 }
+// The head shape from v1: long, slim and sharply pointed, apex at the top center. Drawn once, tinted per arrow.
+function arrowheadImage() {
+  const W = 40, H = 52, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.beginPath(); g.moveTo(W / 2, 1); g.lineTo(W - 1, H - 1); g.lineTo(W / 2, H - 12); g.lineTo(1, H - 1); g.closePath();
+  g.fillStyle = '#fff'; g.fill();
+  return g.getImageData(0, 0, W, H);
+}
+const HEAD_PX = 26;   // head length on screen (CSS px) at size 1
+const metersPerPx = (lat) => (40075016.7 * Math.cos(rad(lat))) / (512 * 2 ** map.getZoom());
+
 function graticule() {
   const f = [];
   for (let lon = -180; lon <= 180; lon += 30) f.push(Array.from({ length: 33 }, (_, k) => [lon, -80 + k * 5]));
@@ -149,19 +161,31 @@ const ready = new Promise((res) => map.on('load', res)).then(async () => {
   map.addLayer({ id: 'sat', type: 'raster', source: 'sat', paint: { 'raster-fade-duration': 200 } });
   map.addSource('grat', { type: 'geojson', data: graticule() });
   map.addLayer({ id: 'grat', type: 'line', source: 'grat', paint: { 'line-color': '#fff', 'line-opacity': 0.18, 'line-width': 0.7 } });
+  // OSM buildings (data/buildings.js): everything muted, the featured mosque lit. Only up close.
+  map.setLight({ anchor: 'map', position: [1.3, 210, 35], intensity: 0.35 });
+  map.addSource('bldg', { type: 'geojson', data: window.BUILDINGS || { type: 'FeatureCollection', features: [] } });
+  const ext = (id, filter, color, opacity) => map.addLayer({ id, type: 'fill-extrusion', source: 'bldg', minzoom: 13, filter,
+    paint: { 'fill-extrusion-color': color, 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-base': ['get', 'mh'],
+      'fill-extrusion-opacity': opacity, 'fill-extrusion-vertical-gradient': true } });
+  ext('bldg', ['!=', ['get', 'f'], '__none__'], '#7d786e', 0.82);
+  ext('bldg-focus', ['==', ['get', 'f'], '__none__'], '#fff3d6', 0.96);
   map.addSource('draw', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-  map.addSource('finale', { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, lineMetrics: true });
+  map.addSource('finale', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   map.addLayer({ id: 'finale', type: 'line', source: 'finale', layout: { 'line-cap': 'round' },
-    paint: { 'line-width': ['get', 'w'], 'line-opacity': 0.75, 'line-gradient': ['interpolate', ['linear'], ['line-progress'], 0, 'rgba(0,0,0,0)', 1, 'rgba(0,0,0,0)'] } });
+    paint: { 'line-width': ['get', 'w'], 'line-opacity': 0, 'line-color': '#e0a93b' } });
   const isK = (k) => ['==', ['get', 'kind'], k];
   map.addLayer({ id: 'wedge', type: 'fill', source: 'draw', filter: isK('wedge'), paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.35 } });
   map.addLayer({ id: 'halo', type: 'line', source: 'draw', filter: ['all', isK('line'), ['!', ['get', 'dash']]], layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': '#000', 'line-opacity': ['*', 0.28, ['get', 'alpha']], 'line-width': ['+', ['get', 'width'], 4], 'line-blur': 2 } });
-  map.addLayer({ id: 'lines', type: 'line', source: 'draw', filter: ['all', isK('line'), ['!', ['get', 'dash']]], layout: { 'line-cap': 'round', 'line-join': 'round' },
+  map.addLayer({ id: 'lines', type: 'line', source: 'draw', filter: ['all', isK('line'), ['!', ['get', 'dash']]], layout: { 'line-cap': 'butt', 'line-join': 'round' },
     paint: { 'line-color': ['get', 'color'], 'line-opacity': ['get', 'alpha'], 'line-width': ['get', 'width'] } });
   map.addLayer({ id: 'dashes', type: 'line', source: 'draw', filter: ['all', isK('line'), ['get', 'dash']],
     paint: { 'line-color': ['get', 'color'], 'line-opacity': ['get', 'alpha'], 'line-width': ['get', 'width'], 'line-dasharray': [3, 2.5] } });
-  map.addLayer({ id: 'heads', type: 'fill', source: 'draw', filter: isK('head'), paint: { 'fill-color': ['get', 'color'], 'fill-opacity': ['get', 'alpha'], 'fill-antialias': true } });
+  map.addImage('arrowhead', arrowheadImage(), { sdf: true, pixelRatio: 2 });
+  map.addLayer({ id: 'heads', type: 'symbol', source: 'draw', filter: isK('head'),
+    layout: { 'icon-image': 'arrowhead', 'icon-rotate': ['get', 'brg'], 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map',
+      'icon-anchor': 'top', 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-size': ['get', 'size'] },
+    paint: { 'icon-color': ['get', 'color'], 'icon-opacity': ['get', 'alpha'] } });
   map.addLayer({ id: 'pins', type: 'circle', source: 'draw', filter: isK('pin'),
     paint: { 'circle-radius': 6.5, 'circle-color': ['get', 'color'], 'circle-stroke-color': 'rgba(0,0,0,.55)', 'circle-stroke-width': 2, 'circle-pitch-alignment': 'map' } });
 });
@@ -170,9 +194,15 @@ const ready = new Promise((res) => map.on('load', res)).then(async () => {
 const view = { proj: 0 };   // 0 = Mercator, 1 = globe
 function setProj(t) {
   view.proj = t;
-  map.setGlobalStateProperty('globe', t);
-  map.triggerRepaint();
+  applyGlobe();
 }
+// What's drawn = the slide's globe amount × a zoom fade. Up close the sphere hands over to flat Mercator
+// (invisible at that scale); on a sphere at street zoom the tiles break up and lines sink into the ground.
+function applyGlobe() {
+  const g = view.proj * (1 - smooth01((map.getZoom() - 5.5) / 2.5));
+  if (Math.abs(g - (map.getGlobalState().globe ?? -1)) > 1e-4) { map.setGlobalStateProperty('globe', g); map.triggerRepaint(); }
+}
+map.on('move', () => { if (map.style && map.style._loaded) applyGlobe(); });
 const cardPad = () => ({ top: 0, right: 0, left: 0, bottom: innerHeight * 0.28 });
 // The frame (#mat) rectangle, as map padding: the flat map is fitted inside it, the map never resizes.
 function framePad() {
@@ -199,7 +229,7 @@ addEventListener('resize', () => { if (document.body.classList.contains('framed'
 // Zoom at which the globe fills ~84% of the free height (MapLibre sizes the globe by the center latitude).
 const globeZoom = (lat) => {
   const p = cardPad(), h = innerHeight - p.bottom, w = innerWidth - p.right;
-  return Math.log2((0.42 * Math.min(h, w) * 2 * Math.PI * Math.cos(rad(lat))) / 512);
+  return Math.log2((0.48 * Math.min(h, w) * 2 * Math.PI * Math.cos(rad(lat))) / 512);
 };
 function framed(on) {
   document.body.classList.toggle('framed', on);
@@ -219,7 +249,9 @@ function zoomPath(d, w0, w1, rho = 1.42) {
   const S = (q1 - q0) / rho, ch = Math.cosh(q0), sh = Math.sinh(q0);
   return { S, at: (s) => { const x = rho * s * S + q0; return { u: (w0 / (r2 * d)) * (ch * Math.tanh(x) - sh), w: (w0 * ch) / Math.cosh(x) }; } };
 }
-function stopCamera() { cam.anim++; cam.idle = null; }
+function stopCamera() { cam.anim++; cam.idle = null; cam.user = false; }
+// Grabbing the map pauses the slow sway/spin so the drag isn't fought; the next slide resumes it.
+['mousedown', 'touchstart', 'wheel'].forEach((ev) => map.on(ev, () => { cam.user = true; }));
 
 function travel({ center, zoom, pitch = 0, bearing = 0, sway = null, spin = 0, speed = 1, padding = cardPad() }, alive) {
   stopCamera();
@@ -267,7 +299,7 @@ function idleMotion({ center, bearing, sway, spin }, id) {
   const t0 = performance.now();
   let last = t0, lon = center[0];
   const step = () => {
-    if (id !== cam.anim) return;
+    if (id !== cam.anim || cam.user) return;
     const now = performance.now(), el = (now - t0) / 1000, ramp = smooth01(el / 6), dt = (now - last) / 1000; last = now;
     if (sway) map.jumpTo({ bearing: bearing + sway * ramp * Math.sin((2 * Math.PI * el) / 34) });
     if (spin) { lon += spin * ramp * dt; map.jumpTo({ center: [lon, center[1]] }); }
@@ -323,21 +355,67 @@ function arrowFeatures(pts, frac, o) {
   const line = pts.slice(0, i + 1);
   if (i < n) line.push([pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t]);
   if (line.length < 2) return [];
-  const props = { kind: 'line', color: o.color, width: o.width, alpha: o.alpha, dash: !!o.dash };
   const out = [];
   if (o.head && frac > 0.02) {
     const tip = line[line.length - 1], prev = line[Math.max(0, line.length - 3)];
     const brg = o.rhumb ? o.rhumbBearing : Geo.bearing(prev, tip);
-    const hl = o.headLen;
-    const L = Geo.destination(tip, brg + 180 - 24, hl), Rr = Geo.destination(tip, brg + 180 + 24, hl);
-    const base = Geo.destination(tip, brg + 180, hl * 0.75);
-    unwrap([base, tip, L, Rr]);
-    out.push({ type: 'Feature', properties: { kind: 'head', color: o.color, alpha: o.alpha }, geometry: { type: 'Polygon', coordinates: [[tip, L, Rr, tip]] } });
-    line[line.length - 1] = base;
+    out.push({ type: 'Feature', properties: { kind: 'head', color: o.color, alpha: o.alpha, brg, size: o.headSize }, geometry: { type: 'Point', coordinates: tip } });
+    // stop the shaft inside the head so its square end never pokes past the point
+    line[line.length - 1] = Geo.destination(tip, brg + 180, o.trim);
   }
-  out.push({ type: 'Feature', properties: props, geometry: { type: 'LineString', coordinates: line } });
+  out.push({ type: 'Feature', properties: { kind: 'line', color: o.color, width: o.width, alpha: o.alpha, dash: !!o.dash }, geometry: { type: 'LineString', coordinates: line } });
   return out;
 }
+
+// ---------------------------------------------------------------- comets (finale)
+const comets = (() => {
+  const cv = document.createElement('canvas'); cv.id = 'comets'; document.body.appendChild(cv);
+  const g = cv.getContext('2d');
+  let lines = [], on = false, t0 = 0;
+  const TAIL = 0.16, STEPS = 6;
+  const at = (L, f) => { const x = f * (L.pts.length - 1), i = Math.min(L.pts.length - 2, Math.floor(x)), t = x - i;
+    const a = L.pts[i], b = L.pts[i + 1], p = L.xyz[i], q = L.xyz[i + 1];
+    return [[a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]]; };
+  function frame() {
+    if (!on) return;
+    const dpr = devicePixelRatio || 1, W = innerWidth, H = innerHeight;
+    if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+    g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
+    const c = map.getCenter(), cx = Math.cos(rad(c.lat)) * Math.cos(rad(c.lng)), cy = Math.cos(rad(c.lat)) * Math.sin(rad(c.lng)), cz = Math.sin(rad(c.lat));
+    const t = (performance.now() - t0) / 1000;
+    for (let k = 0; k < lines.length; k++) {
+      const L = lines[k], phase = t * L.speed - L.delay;
+      if (phase < 0) continue;
+      const head = phase % 1.25;               // 0..1 on the line, then a short rest before the next comet
+      if (head > 1 + TAIL) continue;
+      let prev = null;
+      for (let s = 0; s <= STEPS; s++) {
+        const f = head - TAIL + (TAIL * s) / STEPS;
+        if (f < 0 || f > 1) { prev = null; continue; }
+        const [ll, v] = at(L, f);
+        if (v[0] * cx + v[1] * cy + v[2] * cz < 0.12) { prev = null; continue; }   // behind the globe
+        const p = map.project(ll);
+        if (prev) {
+          const a = s / STEPS;
+          g.strokeStyle = `rgba(255,${200 + 40 * a | 0},${120 + 90 * a | 0},${(0.85 * a * a).toFixed(3)})`;
+          g.lineWidth = (L.big ? 2.6 : 1.6) * (0.4 + 0.6 * a);
+          g.beginPath(); g.moveTo(prev.x, prev.y); g.lineTo(p.x, p.y); g.stroke();
+        }
+        prev = p;
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+  return {
+    start(ls) {
+      lines = ls.map((L, i) => ({ ...L, speed: 0.22 + ((i * 7919) % 100) / 100 * 0.14, delay: ((i * 104729) % 1000) / 1000 * 1.6 }));
+      t0 = performance.now(); cv.classList.add('on');
+      if (!on) { on = true; requestAnimationFrame(frame); }
+    },
+    stop() { on = false; cv.classList.remove('on'); g.clearRect(0, 0, cv.width, cv.height); },
+  };
+})();
 
 function makeCtx(token) {
   const alive = () => token === state.token;
@@ -348,12 +426,13 @@ function makeCtx(token) {
     travel: (o) => (alive() ? travel(o, alive) : never),
     pin(ll, color = COLOR.mecca) { draw.feats.push(() => [{ type: 'Feature', properties: { kind: 'pin', color }, geometry: { type: 'Point', coordinates: ll } }]); redraw(); },
     label: (ll, html, color, o) => alive() && label(ll, html, color, o),
-    arrow({ from, to, bearing, length, rhumb = false, color = COLOR.mecca, width = 5, alpha = 1, head = true, dash = false, grow = 0, headLen }) {
+    arrow({ from, to, bearing, length, rhumb = false, color = COLOR.mecca, width = 5, alpha = 1, head = true, dash = false, grow = 0 }) {
       if (!alive()) return never;
       to = to || Geo.destination(from, bearing, length);
       const len = Geo.distance(from, to);
       const pts = rhumb ? Geo.rhumb(from, to) : Geo.greatCircle(from, to, len > 2e5 ? 128 : 16);
-      const o = { color, width, alpha, head, dash, rhumb, rhumbBearing: rhumb ? Geo.bearing(from, to) : 0, headLen: headLen || len * 0.09 };
+      const headSize = clamp(width / 3.3, 1.1, 1.8);
+      const o = { color, width, alpha, head, dash, rhumb, rhumbBearing: 0, headSize, trim: HEAD_PX * headSize * 0.55 * metersPerPx(to[1]) };
       if (rhumb) { // constant heading: the bearing of the straight Mercator line
         const my = (lat) => Math.log(Math.tan(Math.PI / 4 + rad(lat) / 2));
         let dl = to[0] - from[0]; if (dl > 180) dl -= 360; if (dl < -180) dl += 360;
@@ -373,6 +452,13 @@ function makeCtx(token) {
       draw.feats.push(() => [{ type: 'Feature', properties: { kind: 'wedge', color }, geometry: { type: 'Polygon', coordinates: [ring] } }]);
       redraw();
     },
+    // Light up one site's mosque, mute the other buildings and dim the satellite photo around it.
+    spotlight(site) {
+      map.setFilter('bldg', ['!=', ['get', 'f'], site || '__none__']);
+      map.setFilter('bldg-focus', ['==', ['get', 'f'], site || '__none__']);
+      const b0 = map.getPaintProperty('sat', 'raster-brightness-max') ?? 1, b1 = site ? 0.62 : 1;
+      return tween(900, (e) => map.setPaintProperty('sat', 'raster-brightness-max', b0 + (b1 - b0) * e), alive);
+    },
     // Flat map inside its frame, no motion.
     flatMap() {
       stopCamera();
@@ -380,7 +466,7 @@ function makeCtx(token) {
       map.jumpTo({ ...flatView(), pitch: 0, bearing: 0 });
     },
     // The flat map wraps into the globe, in place: frame dissolves, sphere bends, camera eases over the Atlantic.
-    async wrapToGlobe(center = [-42, 50], ms = 2600) {
+    async wrapToGlobe(center = [-42, 50], ms = 4200) {
       if (view.proj >= 1) return ctx.travel({ center, zoom: globeZoom(center[1]) });
       stopCamera();
       framed(false);
@@ -401,21 +487,23 @@ function makeCtx(token) {
       if (view.proj < 1) await ctx.wrapToGlobe(map.getCenter().toArray(), 1200);
       framed(false);
     },
+    // Finale: 1,250 great circles converge on Mecca. The lines themselves are static (cheap); the
+    // "shooting" comets run on a 2D canvas over the map, so nothing in MapLibre changes per frame.
     finale(on) {
       const src = map.getSource('finale');
-      if (!on) { src.setData({ type: 'FeatureCollection', features: [] }); return; }
-      const feats = [];
+      if (!on) { src.setData({ type: 'FeatureCollection', features: [] }); comets.stop(); return; }
+      const feats = [], lines = [];
       for (const [lon, lat, , pop] of window.CITIES || []) {
         const d = Geo.distance([lon, lat], KAABA);
         if (d < 350e3 || d > 19e6) continue;
-        feats.push({ type: 'Feature', properties: { w: pop > 5e6 ? 1.8 : 1 }, geometry: { type: 'LineString', coordinates: Geo.greatCircle([lon, lat], KAABA, 48) } });
+        const pts = Geo.greatCircle([lon, lat], KAABA, 48);
+        feats.push({ type: 'Feature', properties: { w: pop > 5e6 ? 1.4 : 0.8 }, geometry: { type: 'LineString', coordinates: pts } });
+        lines.push({ pts, big: pop > 2e6, xyz: pts.map(([x, y]) => [Math.cos(rad(y)) * Math.cos(rad(x)), Math.cos(rad(y)) * Math.sin(rad(x)), Math.sin(rad(y))]) });
       }
+      map.setPaintProperty('finale', 'line-opacity', 0);
       src.setData({ type: 'FeatureCollection', features: feats });
-      return tween(4200, (e) => {
-        const p = Math.max(0.0001, Math.min(0.999, e));
-        map.setPaintProperty('finale', 'line-gradient', ['interpolate', ['linear'], ['line-progress'],
-          0, 'rgba(224,169,59,0.15)', Math.max(0, p - 0.25), 'rgba(224,169,59,0.5)', p, 'rgba(255,236,190,1)', Math.min(1, p + 0.0005), 'rgba(0,0,0,0)', 1, 'rgba(0,0,0,0)']);
-      }, alive);
+      comets.start(lines);
+      return tween(5000, (e) => map.setPaintProperty('finale', 'line-opacity', 0.26 * e), alive);
     },
   };
   return ctx;
@@ -427,13 +515,14 @@ async function building(ctx, site, name) {
   const q = Geo.bearing(site.ll, KAABA), off = Math.abs(Geo.diff(site.axis, q)), L = 160;
   const mid = site.axis + Geo.diff(site.axis, q) / 2;
   const tipB = Geo.destination(site.ll, site.axis, L), tipQ = Geo.destination(site.ll, q, L);
-  await ctx.travel({ center: site.ll, zoom: 17.2, pitch: 50, bearing: mid - 90, sway: 10 });
+  ctx.spotlight(site.key);
+  await ctx.travel({ center: site.ll, zoom: 17.2, pitch: 55, bearing: mid - 90, sway: 10 });
   ctx.label(site.ll, `<b>${name}</b>`, '#fff', { away: Geo.destination(site.ll, mid, L), gap: 16 });
   ctx.line({ from: Geo.destination(site.ll, site.axis + 180, L * 0.9), to: Geo.destination(site.ll, site.axis, L * 1.5), color: '#fff', alpha: 0.6, width: 1.5, dash: true });
-  await ctx.arrow({ from: site.ll, bearing: site.axis, length: L, color: COLOR.axis, width: 5, grow: 900, headLen: 26 });
+  await ctx.arrow({ from: site.ll, bearing: site.axis, length: L, color: COLOR.axis, width: 5, grow: 900 });
   ctx.label(tipB, `Building axis <small>${fmt(site.axis)}</small>`, '#fff', { away: site.ll });
   await ctx.wait(250);
-  await ctx.arrow({ from: site.ll, bearing: q, length: L, color: COLOR.mecca, width: 5, grow: 900, headLen: 26 });
+  await ctx.arrow({ from: site.ll, bearing: q, length: L, color: COLOR.mecca, width: 5, grow: 900 });
   ctx.label(tipQ, `Mecca <small>${fmt(q)}</small>`, COLOR.mecca, { away: site.ll });
   const tone = off > 20 ? COLOR.wrong : COLOR.lapis;
   ctx.wedge(site.ll, site.axis, q, L * 0.6, tone);
@@ -451,7 +540,7 @@ const SCENES = {
   flat: async (ctx) => {
     await SCENES.question(ctx);
     await ctx.wait(400);
-    await ctx.arrow({ from: SITES.provo, to: KAABA, rhumb: true, color: COLOR.wrong, width: 4, grow: 1800, headLen: 700e3 });
+    await ctx.arrow({ from: SITES.provo, to: KAABA, rhumb: true, color: COLOR.wrong, width: 4, grow: 1800 });
   },
   globe: async (ctx) => {
     if (view.proj < 1) ctx.flatMap();
@@ -460,7 +549,7 @@ const SCENES = {
     ctx.label(SITES.provo, '<b>Provo</b>', '#fff', { anchor: 'left' });
     ctx.label(KAABA, '<b>Mecca</b>', COLOR.mecca, { anchor: 'right' });
     await ctx.wrapToGlobe([-36, 52]);
-    await ctx.arrow({ from: SITES.provo, to: KAABA, color: COLOR.mecca, width: 5, grow: 2400, headLen: 380e3 });
+    await ctx.arrow({ from: SITES.provo, to: KAABA, color: COLOR.mecca, width: 5, grow: 2400 });
     const gc = Geo.greatCircle(SITES.provo, KAABA, 100);
     ctx.label(gc[30], `<span class="big">29°</span><small>True qibla · NNE</small>`, COLOR.mecca, { anchor: 'top', gap: 16 });
   },
@@ -469,11 +558,12 @@ const SCENES = {
   cordoba: (ctx) => building(ctx, SITES.cordoba, 'Mezquita of Córdoba'),
   sky: async (ctx) => {
     await ctx.globe();
-    await ctx.travel({ center: KAABA, zoom: 17.2, pitch: 50, bearing: 0, sway: 14 });
+    ctx.spotlight('mecca');
+    await ctx.travel({ center: KAABA, zoom: 16.4, pitch: 52, bearing: 107, sway: 10 });
     const L = 300, tip = (b) => Geo.destination(KAABA, b, L);
-    await ctx.arrow({ from: KAABA, bearing: 149, length: L, color: COLOR.lapis, grow: 800, headLen: 36 });
+    await ctx.arrow({ from: KAABA, bearing: 149, length: L, color: COLOR.lapis, grow: 800 });
     ctx.label(tip(149), 'Canopus rises <small>149° · long axis</small>', COLOR.lapis, { away: KAABA });
-    await ctx.arrow({ from: KAABA, bearing: 65, length: L, color: COLOR.mecca, grow: 800, headLen: 36 });
+    await ctx.arrow({ from: KAABA, bearing: 65, length: L, color: COLOR.mecca, grow: 800 });
     ctx.label(tip(65), 'Midsummer sunrise <small>65° · short axis</small>', COLOR.mecca, { away: KAABA });
   },
   baghdad: async (ctx) => {
@@ -484,20 +574,20 @@ const SCENES = {
     await ctx.line({ from: b, to: [b[0], 89.9], color: '#fff', width: 2, alpha: 0.85, grow: 800 });
     await ctx.line({ from: KAABA, to: [KAABA[0], 89.9], color: '#fff', width: 2, alpha: 0.85, grow: 800 });
     ctx.label([42, 88], '<b>North Pole</b>', '#fff', { anchor: 'top' });
-    await ctx.arrow({ from: b, to: KAABA, color: COLOR.mecca, width: 5, grow: 900, headLen: 120e3 });
+    await ctx.arrow({ from: b, to: KAABA, color: COLOR.mecca, width: 5, grow: 900 });
     ctx.label(KAABA, `<b>Mecca</b> <small>qibla ${fmt(Geo.bearing(b, KAABA))}</small>`, COLOR.mecca, { anchor: 'left' });
   },
   samarkand: async (ctx) => {
     await ctx.globe();
     const s = SITES.samarkand, q = Geo.bearing(s, KAABA);
     await ctx.travel({ center: s, zoom: 16.2, pitch: 45, bearing: q - 90, sway: 10 });
-    await ctx.arrow({ from: s, bearing: q, length: 420, color: COLOR.mecca, grow: 900, headLen: 50 });
+    await ctx.arrow({ from: s, bearing: q, length: 420, color: COLOR.mecca, grow: 900 });
     ctx.label(Geo.destination(s, q, 420), `Mecca <small>${fmt(q)} · ${Math.round(Geo.distance(s, KAABA) / 1000).toLocaleString('en-US')} km</small>`, COLOR.mecca, { away: s });
   },
   finale: async (ctx) => {
     await ctx.globe();
     ctx.pin(KAABA, COLOR.mecca);
-    await ctx.travel({ center: [40, 22], zoom: globeZoom(22), spin: 6 });
+    await ctx.travel({ center: [40, 22], zoom: globeZoom(22), spin: 2 });
     await ctx.finale(true);
   },
 };
@@ -514,6 +604,7 @@ function renderCard(s) {
   }
   const cr = s.image && (window.CREDITS || {})[s.image];
   const fig = s.image ? `<figure><img src="${cr ? cr.file : `img/${s.image}.jpg`}" alt="">${cr ? `<figcaption>${cr.author} · ${cr.license} · Wikimedia Commons</figcaption>` : ''}</figure>` : '';
+  card.classList.toggle('center', s.align === 'center');
   card.innerHTML = fig + s.html + (s.sources ? `<div class="sources">Sources: ${s.sources}</div>` : '');
   card.classList.remove('enter'); void card.offsetWidth; card.classList.add('enter');
 }
@@ -525,6 +616,9 @@ async function go(i) {
   stopCamera();
   draw.feats = []; redraw(); clearLabels();
   if (map.getSource('finale')) map.getSource('finale').setData({ type: 'FeatureCollection', features: [] });
+  comets.stop();
+  const s0 = state.slides[i];
+  if (map.getLayer('bldg') && !['hagia', 'suley', 'cordoba', 'sky'].includes(s0.scene)) makeCtx(token).spotlight(null);
   const s = state.slides[i];
   document.body.classList.toggle('cover', s.scene === 'cover');
   renderCard(s);

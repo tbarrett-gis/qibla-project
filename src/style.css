@@ -45,6 +45,9 @@ body.cover #card, body.hide-card #card, #card:empty { opacity: 0; pointer-events
 #card.enter > * { animation: rise .6s cubic-bezier(.2,.7,.2,1) both; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 #card figure { display: none; }
+#card.center { left: 50%; transform: translateX(-50%); text-align: center; }
+#card.center hr { margin-left: auto; margin-right: auto; }
+#card.center .stats { justify-content: center; }
 #card h1 { margin: 0 0 12px; font: 600 clamp(28px, 3.6vh, 40px)/1.1 var(--serif); letter-spacing: -.01em; }
 #card h2 { margin: 14px 0 6px; font: 600 clamp(22px, 3vh, 32px)/1.2 var(--serif); }
 #card p { margin: 0 0 10px; font-size: clamp(15px, 2vh, 19px); line-height: 1.5; }
@@ -75,3 +78,8 @@ body.cover #card, body.hide-card #card, #card:empty { opacity: 0; pointer-events
 /* ---------- Bits ---------- */
 #notes { position: fixed; z-index: 30; left: 24px; top: 24px; max-width: 46vw; padding: 14px 18px; background: rgba(0,0,0,.88); color: #f3efe6; font-size: 16px; line-height: 1.5; }
 #attrib { position: fixed; z-index: 6; right: 8px; bottom: 4px; font-size: 10px; color: var(--muted); opacity: .6; }
+
+/* finale comets: a 2D canvas over the map */
+#comets { position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .8s; }
+#comets.on { opacity: 1; }
+.maplibregl-canvas { cursor: grab; } .maplibregl-canvas:active { cursor: grabbing; }

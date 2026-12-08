@@ -5,6 +5,7 @@
   Every slide starts with a header between two --- lines:
       scene:  which map move to play (see the list at the bottom)
       image:  optional photo name from /img (e.g. hagia_mihrab)
+      align:  center   (optional: center this slide's text)
   Below the header, write normal Markdown:
       # Title             **bold**   *gold highlight*
       > quote             <cite>Source</cite> inside a quote
@@ -29,6 +30,7 @@ Notes: Title. Click Begin; the map fades in.
 
 ---
 scene: question
+align: center
 ---
 > Turn your face toward the Sacred Mosque. Wherever you are, turn your faces toward it.
 > <cite>Qur'an 2:144</cite>
