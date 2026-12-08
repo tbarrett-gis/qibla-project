@@ -992,7 +992,8 @@ async function preload() {
     await idle();
   }
   if (state.i !== 0) return;
-  status.textContent = 'Ready'; status.classList.add('ready');
+  const build = new URL(import.meta.url).searchParams.get('v') || 'dev';   // set by scripts/stamp.sh
+  status.textContent = `Ready · Build ${build.slice(-4)}`; status.classList.add('ready');
   go(0);
 }
 preload();
