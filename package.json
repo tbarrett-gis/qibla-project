@@ -1,14 +1,12 @@
 {
   "name": "qibla-project",
   "version": "1.0.0",
+  "private": true,
   "description": "Which Way Is Mecca? A map-driven presentation.",
-  "main": "index.js",
   "scripts": {
     "dev": "node scripts/serve.mjs",
-    "dev:fast": "node scripts/serve.mjs --fast"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs"
+    "dev:fast": "node scripts/serve.mjs --fast",
+    "stamp": "sh scripts/stamp.sh",
+    "shoot": "node scripts/shoot.mjs"
+  }
 }
