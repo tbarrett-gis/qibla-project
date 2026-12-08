@@ -39,7 +39,7 @@ appears only here) → sources.
 ### Open: pick up here
 - [ ] **Check the "still seeing the same bugs" report.** In headless Chrome (live site, 1288×710 at 2×, cold
   cache) there were no missing globe chunks and no ghost scholars card. Ask the user whether the title screen
-  says Build 2354 or later. If it does and the bugs remain, it's GPU-specific: get the slide, whether it's
+  shows the latest build (the stamp in index.html, e.g. 0001 = 00:01 on 12-08). If it does and the bugs remain, it's GPU-specific: get the slide, whether it's
   static or only in motion, and whether it fills in. Possible lead: MapLibre's globe tile coverage with
   camera padding (both bugs were on padded views).
 - [ ] The user is rewriting slide text in `slides.md` (keep Title Case headings and "CE" on dates; stamp +
