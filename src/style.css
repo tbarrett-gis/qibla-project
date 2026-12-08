@@ -76,6 +76,8 @@ body.cover #card, body.hide-card #card, #card:empty { opacity: 0; pointer-events
 .lbl-in small { display: block; font-weight: 400; font-size: 12px; opacity: .75; margin-top: 1px; }
 .lbl-in .big { font: 600 26px/1 var(--serif); color: var(--c); }
 .lbl.bare .lbl-in { background: none; box-shadow: none; border: 0; padding: 0; text-shadow: 0 1px 8px rgba(0,0,0,.8); }
+/* the 'off by' angle on the case-study mosques: a dark chip behind the number so it reads over white buildings */
+.lbl.bare .lbl-in:has(.big) { background: rgba(10,12,18,.84); padding: 5px 10px 6px; border-radius: 4px; box-shadow: 0 2px 14px rgba(0,0,0,.45); text-shadow: none; }
 
 /* ---------- Bits ---------- */
 #notes { position: fixed; z-index: 30; left: 24px; top: 24px; max-width: 46vw; padding: 14px 18px; background: rgba(0,0,0,.88); color: #f3efe6; font-size: 16px; line-height: 1.5; }
@@ -104,11 +106,14 @@ body.cover #card, body.hide-card #card, #card:empty { opacity: 0; pointer-events
 /* wide card: the scholars and the sources */
 #card.wide { width: 88vw; }
 .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin: 10px 0 4px; }
-.tile img { width: 100%; height: clamp(110px, 17vh, 190px); object-fit: contain; object-position: left center; display: block; }
+.tile img { width: 100%; height: clamp(110px, 17vh, 190px); object-fit: contain; display: block; }
+#card.hold { opacity: 0 !important; pointer-events: none; }
+#card { transition: opacity .7s; }
 /* split card: text on the right half, the globe on the left (the scholars) */
-#card.split { left: auto; right: 4vw; bottom: auto; top: 50%; transform: translateY(-50%); width: min(820px, 50vw); }
-#card.split .tiles { grid-template-columns: repeat(2, 1fr); gap: 16px 22px; }
-#card.split .tile img { height: clamp(100px, 15vh, 170px); }
+#card.split { left: auto; right: 5vw; bottom: auto; top: 50%; transform: translateY(-50%); width: min(700px, 40vw); }
+#card.split .tiles { grid-template-columns: repeat(2, 1fr); gap: 14px; margin-top: 16px; }
+#card.split .tile { border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.03); padding: 14px 14px 16px; text-align: center; }
+#card.split .tile img { height: clamp(90px, 13vh, 150px); margin: 0 auto; }
 .tile .tn { font: 600 clamp(16px, 2.1vh, 20px)/1.2 var(--serif); margin: 9px 0 2px; }
 .tile .td { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
 .tile p { font-size: clamp(13px, 1.65vh, 15.5px) !important; line-height: 1.42 !important; margin: 0 !important; }

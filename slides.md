@@ -96,7 +96,7 @@ scene: walls
 ---
 ## Face Your Wall
 
-Medieval scholars divided the world into sectors around the Kaaba, whose corners point roughly north, east, south and west. Whichever wall faced your region, you faced it too, using the same star or sunrise that wall was built toward.
+Medieval scholars divided the world into sectors around the Kaaba, whose four corners point within a few degrees of north, east, south and west. Whichever wall faced your region, you faced it too, using the same star or sunrise that wall was built toward.
 
 No math needed, and usually within a few dozen degrees.
 
@@ -105,7 +105,7 @@ Notes: This is what historians call "sacred geography." Syria and Egypt face the
 ---
 scene: damascus
 ---
-## Damascus, 715: Face South
+## Damascus, 715 CE: Face South
 
 The Umayyad caliphs built their great mosque facing **due south**, the direction the Prophet's Companions had prayed in Syria.
 
@@ -120,7 +120,7 @@ Notes: The Umayyad Mosque in Damascus, the capital of the first great Islamic em
 ---
 scene: cordoba
 ---
-## Córdoba, 785: South, Again
+## Córdoba, 785 CE: South, Again
 
 The last Umayyad prince fled Damascus for Spain and built Córdoba's great mosque. It faces south-southeast, like home. From Spain, Mecca is almost **due east**.
 
@@ -138,13 +138,13 @@ layout: split
 ---
 ## Then Came the Math
 
-Around 800, Baghdad's **House of Wisdom** translated Greek and Indian astronomy, and scholars across the empire turned the qibla into a problem they could solve.
+Around 800 CE, Baghdad's **House of Wisdom** translated Greek and Indian astronomy, and scholars across the empire turned the qibla into a problem they could solve.
 
 <div class="tiles">
-<div class="tile"><img src="img/khwarizmi.jpg" alt=""><div class="tn">al-Khwarizmi</div><div class="td">c. 780–850 · Baghdad</div><p>His book <i>al-jabr</i> gave us <b>algebra</b>; his name gave us <b>algorithm</b>. He also wrote astronomical tables.</p></div>
-<div class="tile"><img src="img/astrolabe.jpg" alt=""><div class="tn">Habash al-Hasib</div><div class="td">d. c. 870 · Baghdad</div><p>One of the first <b>exact solutions</b> to the qibla problem, and an early use of the <b>tangent</b>.</p></div>
-<div class="tile"><img src="img/biruni.jpg" alt=""><div class="tn">al-Biruni</div><div class="td">973–1048 · Ghazni</div><p>Measured the Earth and wrote a whole book on finding cities' <b>coordinates</b>, so the qibla could be computed.</p></div>
-<div class="tile"><img src="img/khalili.jpg" alt=""><div class="tn">al-Khalili</div><div class="td">c. 1365 · Damascus</div><p>Timekeeper of the Umayyad Mosque. His <b>table</b> gives the qibla for every latitude and longitude: about <b>2,900 answers</b>.</p></div>
+<div class="tile"><img src="img/khwarizmi.jpg" alt=""><div class="tn">al-Khwarizmi</div><div class="td">c. 780–850 CE · Baghdad</div><p>His book <i>al-jabr</i> gave us <b>algebra</b>; his name gave us <b>algorithm</b>. He also wrote astronomical tables.</p></div>
+<div class="tile"><img src="img/astrolabe.jpg" alt=""><div class="tn">Habash al-Hasib</div><div class="td">d. c. 870 CE · Baghdad</div><p>One of the first <b>exact solutions</b> to the qibla problem, and an early use of the <b>tangent</b>.</p></div>
+<div class="tile"><img src="img/biruni.jpg" alt=""><div class="tn">al-Biruni</div><div class="td">973–1048 CE · Ghazni</div><p>Measured the Earth and wrote a whole book on finding cities' <b>coordinates</b>, so the qibla could be computed.</p></div>
+<div class="tile"><img src="img/khalili.jpg" alt=""><div class="tn">al-Khalili</div><div class="td">c. 1365 CE · Damascus</div><p>Timekeeper of the Umayyad Mosque. His <b>table</b> gives the qibla for every latitude and longitude: about <b>2,900 answers</b>.</p></div>
 </div>
 
 Notes: Even al-Ghazali, who distrusted the philosophers, wrote in Deliverance from Error that mathematics is demonstrative and nothing in it contradicts religion. These four span 600 years. Al-Khwarizmi's name literally became "algorithm." Habash and al-Biruni solved the qibla exactly. And al-Khalili, in the same Damascus mosque we just saw, made a lookup table: find your latitude and longitude, read off your qibla.
@@ -161,7 +161,7 @@ Notes: Here's the idea in 20 seconds. Draw the line from the North Pole down to 
 ---
 scene: hagia
 ---
-## Istanbul, 1453: The Church That Was Turned
+## Istanbul, 1453 CE: The Church That Was Turned
 
 Hagia Sophia was built as a church, facing east. When it became a mosque, the walls stayed put. The **mihrab** and the prayer rugs were turned toward Mecca, off-center.
 
@@ -176,7 +176,7 @@ Notes: When the Ottomans took Constantinople, they couldn't rotate a 1,000-year-
 ---
 scene: zayed
 ---
-## Abu Dhabi, 2007: Built on the Math
+## Abu Dhabi, 2007 CE: Built on the Math
 
 The Sheikh Zayed Grand Mosque was laid out with the same spherical trigonometry, now run in software.
 

@@ -154,6 +154,7 @@ function kaabaImage() {
   g.fillStyle = '#e0a93b'; g.fillRect(8, 13, S - 16, 3);   // the gold band of the kiswa
   return g.getImageData(0, 0, S, S);
 }
+const BLDG_OPACITY = ['interpolate', ['linear'], ['zoom'], 13.5, 0, 14.6, 1];
 const HEAD_PX = 26;   // head length on screen (CSS px) at size 1
 const metersPerPx = (lat) => (40075016.7 * Math.cos(rad(lat))) / (512 * 2 ** map.getZoom());
 
@@ -177,7 +178,10 @@ const ready = new Promise((res) => map.on('load', res)).then(async () => {
   map.addSource('bldg', { type: 'geojson', data: window.BUILDINGS || { type: 'FeatureCollection', features: [] } });
   map.addLayer({ id: 'bldg', type: 'fill-extrusion', source: 'bldg', minzoom: 13.5,
     paint: { 'fill-extrusion-color': ['to-color', ['get', 'c'], '#ece7de'], 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-base': ['get', 'mh'],
-      'fill-extrusion-opacity': ['interpolate', ['linear'], ['zoom'], 13.5, 0, 14.6, 1], 'fill-extrusion-vertical-gradient': true } });
+      'fill-extrusion-opacity': BLDG_OPACITY, 'fill-extrusion-vertical-gradient': true }, filter: ['==', ['get', 'f'], ''] });
+  map.addLayer({ id: 'bldg-f', type: 'fill-extrusion', source: 'bldg', minzoom: 13.5, filter: ['!=', ['get', 'f'], ''],
+    paint: { 'fill-extrusion-color': ['to-color', ['get', 'c'], '#ece7de'], 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-base': ['get', 'mh'],
+      'fill-extrusion-opacity': BLDG_OPACITY, 'fill-extrusion-vertical-gradient': true } });
   // tolerance 0: a straight flat-map line must keep its vertices, or on the globe it is drawn as a great circle
   map.addSource('draw', { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, tolerance: 0 });
   map.addSource('finale', { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, tolerance: 0 });
@@ -207,8 +211,6 @@ const ready = new Promise((res) => map.on('load', res)).then(async () => {
     layout: { 'icon-image': 'kaaba', 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-pitch-alignment': 'viewport' } });
   map.addLayer({ id: 'pins', type: 'circle', source: 'draw', filter: isK('pin'),
     paint: { 'circle-radius': 6.5, 'circle-color': ['get', 'color'], 'circle-stroke-color': 'rgba(0,0,0,.55)', 'circle-stroke-width': 2, 'circle-pitch-alignment': 'map' } });
-  // Grabs the camera matrix every frame so the overlay canvas can draw in 3D (metres above the ground).
-  map.addLayer({ id: 'fxcap', type: 'custom', renderingMode: '2d', render(gl, o) { fx.setMatrix(o.modelViewProjectionMatrix || o.defaultProjectionData?.mainMatrix); } });
 });
 
 // ---------------------------------------------------------------- projection (flat ⇄ globe) and the frame
@@ -394,7 +396,7 @@ const fx = (() => {
   const cv = document.createElement('canvas'); cv.id = 'fx'; document.body.appendChild(cv);
   const g = cv.getContext('2d');
   const draws = new Set();
-  let M = null, W = 0, H = 0, running = false;
+  let W = 0, H = 0, running = false;
   function frame() {
     if (!draws.size) { running = false; g.clearRect(0, 0, cv.width, cv.height); return; }
     const dpr = devicePixelRatio || 1; W = innerWidth; H = innerHeight;
@@ -406,15 +408,21 @@ const fx = (() => {
   return {
     add(fn) { draws.add(fn); cv.classList.add('on'); if (!running) { running = true; requestAnimationFrame(frame); } return fn; },
     clear() { draws.clear(); cv.classList.remove('on'); },
-    setMatrix(m) { if (m) M = m; },
     // Screen position of a point `alt` metres above the ground (flat map only, i.e. up close).
+    // Ground position comes from map.project (exact); the lift is the camera's own perspective, computed here
+    // from pitch, bearing, zoom and field of view, so it is right at any pixel ratio and needs no map redraw.
     p3(ll, alt = 0) {
-      if (!M) return null;
-      // the custom-layer matrix works in world pixels: Mercator units × world size
-      const ws = 512 * 2 ** map.getZoom(), mc = ml.MercatorCoordinate.fromLngLat(ll, alt), x = mc.x * ws, y = mc.y * ws, z = mc.z * ws;
-      const w = M[3] * x + M[7] * y + M[11] * z + M[15];
-      if (w <= 1e-9) return null;
-      return { x: ((M[0] * x + M[4] * y + M[8] * z + M[12]) / w + 1) / 2 * innerWidth, y: (1 - (M[1] * x + M[5] * y + M[9] * z + M[13]) / w) / 2 * innerHeight };
+      const tr = map.transform, Hc = map.getCanvas().clientHeight;
+      const fov = rad(tr?.fov ?? 36.87), D = (0.5 / Math.tan(fov / 2)) * Hc;
+      const pitch = rad(map.getPitch()), b = rad(map.getBearing()), c = map.getCenter();
+      const ppm = (512 * 2 ** map.getZoom()) / (40075016.686 * Math.cos(rad(c.lat)));
+      const mc = ml.MercatorCoordinate.fromLngLat(ll), m0 = ml.MercatorCoordinate.fromLngLat(c), ws = 512 * 2 ** map.getZoom();
+      const dx = (mc.x - m0.x) * ws, dy = (mc.y - m0.y) * ws;
+      const f = dx * Math.sin(b) - dy * Math.cos(b), r = dx * Math.cos(b) + dy * Math.sin(b);   // ahead / right of centre, px
+      const at = (z) => { const depth = f * Math.sin(pitch) - z * Math.cos(pitch) + D; return depth > 1 ? { x: (r * D) / depth, y: -((f * Math.cos(pitch) + z * Math.sin(pitch)) * D) / depth } : null; };
+      const g0 = at(0), g1 = at(alt * ppm), p = map.project(ll);
+      if (!g0 || !g1) return null;
+      return { x: p.x + (g1.x - g0.x), y: p.y + (g1.y - g0.y) };
     },
   };
 })();
@@ -497,8 +505,8 @@ function skyDome(R = 150) {
     const t = (performance.now() - t0) / 1000, show = smooth01(t / 1.6);
     // dome grid
     g.lineWidth = 1; g.strokeStyle = '#cfe0ff';
-    for (const alt of [0, 30, 60]) { g.globalAlpha = (alt ? 0.16 : 0.45) * show; poly(Array.from({ length: 73 }, (_, k) => P(k * 5, alt))); g.stroke(); }
-    g.globalAlpha = 0.12 * show;
+    for (const alt of [0, 30, 60]) { g.globalAlpha = (alt ? 0.3 : 0.6) * show; poly(Array.from({ length: 73 }, (_, k) => P(k * 5, alt))); g.stroke(); }
+    g.globalAlpha = 0.22 * show;
     for (let az = 0; az < 360; az += 30) { poly(Array.from({ length: 19 }, (_, k) => P(az, k * 5))); g.stroke(); }
     // compass letters on the horizon
     g.globalAlpha = 0.8 * show; g.fillStyle = '#e8eefc'; g.font = '600 13px "Public Sans", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -525,8 +533,8 @@ const spot = (() => {
   function update() {
     if (!ll) return;
     const p = map.project(ll), q = map.project(Geo.destination(ll, map.getBearing() + 90, r));
-    const a = Math.hypot(q.x - p.x, q.y - p.y), b = a * 1.7;
-    el.style.background = `radial-gradient(circle ${b}px at ${p.x}px ${p.y}px, rgba(255,238,205,.10) 0, rgba(255,238,205,.05) ${a * 0.75}px, rgba(4,6,12,0) ${a}px, rgba(4,6,12,${dark}) ${b}px)`;
+    const a = Math.hypot(q.x - p.x, q.y - p.y), b = a * 2.6;
+    el.style.background = `radial-gradient(circle ${b}px at ${p.x}px ${p.y}px, rgba(255,238,205,.04) 0, rgba(4,6,12,0) ${a}px, rgba(4,6,12,${dark}) ${b}px)`;
   }
   map.on('render', update);
   return {
@@ -697,7 +705,17 @@ function makeCtx(token) {
     // A pool of light on one mosque; the rest of the city darkens around it.
     spotlight(ll, r, dark) { if (alive()) spot.on(ll, r, dark); },
     // show only one site's featured building (the sky slide keeps just the Kaaba)
-    onlyBuilding(site) { if (alive()) map.setFilter('bldg', ['==', ['get', 'f'], site]); },
+    // fade every building but the featured ones (the sky slide keeps just the Kaaba)
+    fadeOthers(ms = 1400) {
+      if (!alive()) return Promise.resolve();
+      const t0 = performance.now();
+      return new Promise((res) => { const step = () => {
+        if (!alive()) return res();
+        const k = Math.min(1, (performance.now() - t0) / ms);
+        map.setPaintProperty('bldg', 'fill-extrusion-opacity', 1 - smooth01(k));
+        k < 1 ? requestAnimationFrame(step) : res();
+      }; step(); });
+    },
     // Flat map inside its frame, no motion.
     flatMap() {
       stopCamera();
@@ -772,10 +790,11 @@ async function building(ctx, site, name, { zoom = 17.2, L = 160, light = 120 } =
 
 // The world split around the Kaaba: each wall faces a region (its corners point roughly N, E, S, W).
 const WALLS = [
-  { from: 284, to: 14, color: '#6fa8dc', name: 'Syria · Egypt · North Africa', at: [330, 1900e3] },
-  { from: 14, to: 104, color: '#e0a93b', name: 'Iraq · Persia · India', at: [60, 2100e3] },
-  { from: 104, to: 194, color: '#5fbfa6', name: 'Yemen', at: [150, 1250e3] },
-  { from: 194, to: 284, color: '#d8cdb5', name: 'Abyssinia · Sudan', at: [240, 1700e3] },
+  // edges run through the Kaaba's corners, measured from its OSM footprint: 7°, 105°, 187°, 286°
+  { from: 286, to: 7, color: '#6fa8dc', name: 'Syria · Egypt · North Africa', at: [327, 1900e3] },
+  { from: 7, to: 105, color: '#e0a93b', name: 'Iraq · Persia · India', at: [56, 2100e3] },
+  { from: 105, to: 187, color: '#5fbfa6', name: 'Yemen', at: [146, 1250e3] },
+  { from: 187, to: 286, color: '#d8cdb5', name: 'Abyssinia · Sudan', at: [236, 1700e3] },
 ];
 
 const SCENES = {
@@ -826,11 +845,12 @@ const SCENES = {
   // Night over Mecca: everything but the Kaaba goes, and a dome of stars rises over it.
   sky: async (ctx) => {
     await ctx.globe();
-    ctx.onlyBuilding('mecca');
     await ctx.travel({ center: Geo.destination(KAABA, 105, 25), zoom: 17.55, pitch: 60, bearing: 105, sway: 6 });
-    ctx.spotlight(KAABA, 28, 0.86);
-    ctx.fx(skyDome(100));
     ctx.label(KAABA, '<b>Kaaba</b>', '#fff', { anchor: 'bottom', gap: 18 });
+    await ctx.wait(500);
+    ctx.spotlight(KAABA, 24, 0.8);
+    await ctx.fadeOthers(1600);
+    ctx.fx(skyDome(100));
     await ctx.wait(2600);
     ctx.label(Geo.destination(KAABA, 149, 100), 'Canopus Rises <small>149° · Along the Long Axis</small>', COLOR.lapis, { away: KAABA, gap: 18 });
     await ctx.wait(5600);
@@ -851,7 +871,12 @@ const SCENES = {
   cordoba: (ctx) => building(ctx, SITES.cordoba, 'Great Mosque of Córdoba', { light: 150 }),
   scholars: async (ctx) => {
     await ctx.globe();
-    await ctx.travel({ center: [50, 36], zoom: globeZoom(36) + 0.55, padding: { top: 0, left: 0, bottom: 0, right: innerWidth * 0.5 } });
+    card.classList.add('hold');
+    const none = { top: 0, left: 0, bottom: 0, right: 0 };
+    await ctx.travel({ center: [50, 36], zoom: globeZoom(36) + 0.55, padding: none });
+    await ctx.travel({ center: [50, 36], zoom: globeZoom(36) + 0.55, padding: { ...none, right: innerWidth * 0.46 } });
+    if (!ctx.alive()) return;
+    card.classList.remove('hold'); card.classList.remove('enter'); void card.offsetWidth; card.classList.add('enter');
     const pts = [
       [[44.3661, 33.3152], '<b>Baghdad</b> <small>House of Wisdom</small>', 'bottom'],
       [[60.6, 41.5], '<b>Khwarazm</b>', 'top'],
@@ -908,7 +933,8 @@ async function go(i) {
   draw.feats = []; redraw(); clearLabels();
   if (map.getSource('finale')) map.getSource('finale').setData({ type: 'FeatureCollection', features: [] });
   fx.clear(); spot.off(); mathState.on = false; mathPanel.classList.remove('on');
-  if (map.getLayer('bldg')) map.setFilter('bldg', null);
+  if (map.getLayer('bldg')) map.setPaintProperty('bldg', 'fill-extrusion-opacity', BLDG_OPACITY);
+  card.classList.remove('hold');
   const s = state.slides[i];
   document.body.classList.toggle('cover', s.scene === 'cover');
   renderCard(s);
