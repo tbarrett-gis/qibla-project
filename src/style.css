@@ -107,10 +107,15 @@ body.cover #card, body.hide-card #card, #card:empty { opacity: 0; pointer-events
 #card.wide { width: 88vw; }
 .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin: 10px 0 4px; }
 .tile img { width: 100%; height: clamp(110px, 17vh, 190px); object-fit: contain; display: block; }
-#card.hold { opacity: 0 !important; pointer-events: none; }
+#card.hold { opacity: 0 !important; pointer-events: none; transition: none; }   /* hide at once: no fade-out of the next slide's content */
 #card { transition: opacity .7s; }
 /* split card: text on the right half, the globe on the left (the scholars) */
 #card.split { left: auto; right: 5vw; bottom: auto; top: 50%; transform: translateY(-50%); width: min(700px, 40vw); }
+/* closing card: the text in the left half, its quote as a gold callout on the right (the finale) */
+#card.closing { left: 6vw; right: 6vw; width: auto; display: grid; grid-template-columns: 1fr 1fr; column-gap: 5vw; align-items: center; }
+#card.closing > * { grid-column: 1; }
+#card.closing > blockquote { grid-column: 2; grid-row: 1 / span 8; align-self: center; padding: 6px 0 6px 28px;
+  border-left: 2px solid var(--mecca); color: var(--mecca); font: italic 400 clamp(22px, 3.1vh, 32px)/1.4 var(--serif); }
 #card.split .tiles { grid-template-columns: repeat(2, 1fr); gap: 14px; margin-top: 16px; }
 #card.split .tile { border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.03); padding: 14px 14px 16px; text-align: center; }
 #card.split .tile img { height: clamp(90px, 13vh, 150px); margin: 0 auto; }

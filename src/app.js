@@ -258,6 +258,7 @@ const globeZoom = (lat) => {
   const p = cardPad(), h = innerHeight - p.bottom, w = innerWidth - p.right;
   return Math.log2((0.48 * Math.min(h, w) * 2 * Math.PI * Math.cos(rad(lat))) / 512);
 };
+const MATH_ZOOM = 0.3;   // the triangle slide sits a little closer: fills the gap above the text, pole still in view
 function framed(on) {
   document.body.classList.toggle('framed', on);
   if (map.getLayer('grat')) map.setPaintProperty('grat', 'line-opacity', on ? 0.18 : 0, { validate: false });
@@ -638,7 +639,7 @@ function mathOnGlobe() {
     if (S.follow && !S.dragging && t > T0) {
       const [tl, tf] = ll3(vnorm([S.P[0] + M[0], S.P[1] + M[1], S.P[2] + M[2] + 0.5]));
       const lat = c.lat + (clamp(tf, 22, 50) - c.lat) * 0.04, lon = c.lng + wrap180(tl - c.lng) * 0.04;
-      map.jumpTo({ center: [lon, lat], zoom: globeZoom(lat) });
+      map.jumpTo({ center: [lon, lat], zoom: globeZoom(lat) + MATH_ZOOM });
     }
     const s1 = smooth01((t - 1.5) / 2.5), s2 = smooth01((t - 4) / 2.5), s3 = smooth01((t - 7) / 1.5), s4 = smooth01((t - 9) / 2.5), s5 = smooth01((t - 12) / 1.5);
     if (s1 > 0) path(arc(NP, S.P, s1), '#ffffff', 2.5);
@@ -876,9 +877,9 @@ const SCENES = {
   cordoba: (ctx) => building(ctx, SITES.cordoba, 'Great Mosque of Córdoba', { light: 150 }),
   scholars: async (ctx) => {
     await ctx.globe();
-    // one flight: zooms out centred, and from 80% of the way the globe drifts left to make room for the card
+    // one flight: the globe drifts left the whole way to make room for the card (a short hop from the walls slide)
     const none = { top: 0, left: 0, bottom: 0, right: 0 };
-    await ctx.travel({ center: [50, 36], zoom: globeZoom(36) + 0.55, padding: { ...none, right: innerWidth * 0.46 }, padFrom: 0.8 });
+    await ctx.travel({ center: [50, 36], zoom: globeZoom(36) + 0.55, padding: { ...none, right: innerWidth * 0.46 }, speed: 0.7 });
     if (!ctx.alive()) return;
     card.classList.remove('hold'); card.classList.remove('enter'); void card.offsetWidth; card.classList.add('enter');
     const pts = [
@@ -892,7 +893,7 @@ const SCENES = {
   },
   math: async (ctx) => {
     await ctx.globe();
-    await ctx.travel({ center: [44, 34], zoom: globeZoom(34) });
+    await ctx.travel({ center: [44, 34], zoom: globeZoom(34) + MATH_ZOOM });
     ctx.fx(mathOnGlobe());
   },
   hagia: (ctx) => building(ctx, SITES.hagia, 'Hagia Sophia'),
@@ -925,6 +926,8 @@ function renderCard(s) {
   card.classList.toggle('center', s.align === 'center');
   card.classList.toggle('wide', s.layout === 'wide');
   card.classList.toggle('split', s.layout === 'split');
+  card.classList.toggle('closing', s.layout === 'closing');
+  card.style.width = s.width ? `${parseFloat(s.width)}vw` : '';   // optional per-slide width, e.g. "width: 70"
   card.innerHTML = fig + s.html + (s.sources ? `<div class="sources">Sources: ${s.sources}</div>` : '');
   card.classList.remove('enter'); void card.offsetWidth; card.classList.add('enter');
 }

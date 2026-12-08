@@ -3,10 +3,15 @@
   SLIDES: edit the words here. Save, then reload the browser.
   ===================================================================
   Every slide starts with a header between two --- lines:
-      scene:  which map move to play (see the list at the bottom)
-      image:  optional photo name from /img (e.g. hagia_mihrab)
+      scene:  which map move to play, in slide order: cover question flat globe early
+              damascus cordoba sky walls scholars math zayed hagia finale sources
+              (each one is defined in src/app.js, SCENES)
+      image:  optional photo name from /img, without .jpg (none in use now)
       align:  center   (optional: center this slide's text)
-      layout: wide     (optional: full-width text, for the scholars and sources)
+      width:  70       (optional: text box width, as % of the window; none in use now)
+      layout: split    (optional: card on the right, globe on the left; the scholars slide)
+      layout: wide     (optional: full-width text; the sources slide)
+      layout: closing  (optional: text in the left half, its > quote as a gold callout on the right; the finale)
   Below the header, write normal Markdown:
       # Title             **bold**   *gold highlight*
       > quote             <cite>Source</cite> inside a quote
@@ -23,9 +28,9 @@
 ---
 scene: cover
 ---
-# Which Way Is Mecca?
+# All (Prayers) Lead to (Mecca)
 
-Prayer, Stone and the Math of Facing God
+The Geographic Tradition and Computation of Facing God
 
 Notes: Title. Click Begin; the map fades in.
 
@@ -33,7 +38,8 @@ Notes: Title. Click Begin; the map fades in.
 scene: question
 align: center
 ---
-> Turn your face toward the Sacred Mosque. Wherever you are, turn your faces toward it.
+> "Turn your face toward the Sacred Mosque.<br>
+> Wherever you are, turn your faces toward it."
 > <cite>Qur'an 2:144</cite>
 
 ***
@@ -63,7 +69,7 @@ scene: globe
 29° | True qibla | mecca
 :::
 
-The shortest path runs over Canada and Greenland. On a sphere, "straight" curves.
+In reality, the shortest path runs over Canada and Greenland. Remember, on a sphere, "straight" lines actually curve.
 
 **So how did Muslims find this direction for 1,400 years, with no GPS?**
 
@@ -72,35 +78,9 @@ Notes: Wrap to the globe. The real shortest path, a great circle, leaves Provo h
 ---
 scene: early
 ---
-## The First Two Centuries: Close Enough
+## The First Couple Centuries
 
-As Islam spread from Spain to Central Asia, Muslims prayed five times a day toward a city most would never see. They found it the way everyone found anything: the **sun, the stars, the winds**, and the direction their teachers had prayed.
-
-The law asked for the *direction* of Mecca, not a surveyed line. Sincere effort counted.
-
-Notes: Each blue beam is a mosque from Islam's first two centuries, pointing the way the building actually faces today, measured from its footprint. The label says how far each is from true Mecca. Some are close, some are off by 30 or 40 degrees. And that was fine: the jurists taught that if you're far away, facing the general direction, with sincere effort, makes the prayer valid. Function first, precision later. (Course: Five Pillars; Guide to Muslim Prayers; Voll; Weiss on law as an ethical effort.)
-
----
-scene: sky
----
-## The Kaaba Points at the Sky
-
-Its long axis points to where **Canopus**, the brightest star in the southern sky, rises. Its short axis points to the **sunrise at midsummer**.
-
-The building is a compass written in stone.
-
-Notes: This alignment was noticed by astronomers Gerald Hawkins and David King. Everything modern disappears; it's just the Kaaba under the night sky. Canopus rises at 149 degrees, right along the Kaaba's long axis. Then the midsummer sun comes up at 65 degrees, along the short axis. For people who crossed deserts by the stars, the building already pointed at the sky they knew.
-
----
-scene: walls
----
-## Face Your Wall
-
-Medieval scholars divided the world into sectors around the Kaaba, whose four corners point within a few degrees of north, east, south and west. Whichever wall faced your region, you faced it too, using the same star or sunrise that wall was built toward.
-
-No math needed, and usually within a few dozen degrees.
-
-Notes: This is what historians call "sacred geography." Syria and Egypt face the northwest wall; Iraq and Persia the northeast wall, with the door; Yemen the southeast. If you knew your wall, you knew which rising star or sunrise to face. It's practical, it's local, and it's built into the architecture. Two buildings show how well it worked.
+As Islam spread from Spain to Central Asia, most communities found the qibla by following precedent: *new mosques faced the way the Prophet's Companions had first prayed in that region.* Facing the general direction of Mecca was often enough for the practitioner, and a working knowledge of where the sun and stars rose and set helped keep worshippers grounded in the "right" direction.
 
 ---
 scene: damascus
@@ -130,7 +110,25 @@ The last Umayyad prince fled Damascus for Spain and built Córdoba's great mosqu
 50° | Off by | wrong
 :::
 
-Notes: Abd al-Rahman, the Umayyad prince who escaped to Spain, built this mosque, and its builders kept the orientation of Syria. A rule that worked in Damascus is 50 degrees off in Córdoba. Copying a direction only works if you don't move very far. To get it right from anywhere, you need a different tool: mathematics. (Course: How Islamic Architecture Shaped Europe; Khamseen on the mihrab.)
+Notes: Abd al-Rahman, the Umayyad prince who escaped to Spain, built this mosque, and its builders kept the orientation of Syria. A rule that worked in Damascus is 50 degrees off in Córdoba. Copying a direction only works if you don't move very far. By the 800s, scholars had two answers to that problem. (Course: How Islamic Architecture Shaped Europe; Khamseen on the mihrab.)
+
+---
+scene: sky
+---
+## The Kaaba: An Astronomical Compass
+
+Incredibly, the Kaaba's long axis points to where **Canopus**, the brightest star in the southern sky, rises. Its short axis also points to the **sunrise at midsummer**.
+
+Notes: The first answer starts with the building itself. Everything modern disappears; it's just the Kaaba under the night sky. Canopus rises at 149 degrees, right along the Kaaba's long axis. Then the midsummer sun comes up at 65 degrees, along the short axis. Astronomers Gerald Hawkins and David King measured this, but the medieval texts already knew it. For people who crossed deserts by the stars, the building already pointed at the sky they knew.
+
+---
+scene: walls
+---
+## Face Your Wall
+
+By the 9th century, scholars were devised a system that divided the world into sectors based on where the walls of the Kaaba were facing (which were not precisely but roughly facing north, east, south and west). Wherever you were, you faced that wall and used the same star and sunrise to reverse-engineer its general direction.
+
+Notes: Scholars turned that into a map of the world, what historians call "sacred geography." The earliest surviving scheme is Ibn Khurradadhbih's, from the later 800s, and about thirty texts carry the tradition on for centuries. Syria and Egypt face the northwest wall; Iraq and Persia the northeast wall, with the door; Yemen the southeast. If you knew your wall, you knew which rising star or sunrise to face. It's folk astronomy written down, drawing on Arabian star lore far older than Islam. But it's still only as good as the sector you're in. The second answer came out of Baghdad. (King, "The Sacred Geography of Islam"; King and Lorch, History of Cartography.)
 
 ---
 scene: scholars
@@ -141,9 +139,9 @@ layout: split
 Around 800 CE, Baghdad's **House of Wisdom** translated Greek and Indian astronomy, and scholars across the empire turned the qibla into a problem they could solve.
 
 <div class="tiles">
-<div class="tile"><img src="img/khwarizmi.jpg" alt=""><div class="tn">al-Khwarizmi</div><div class="td">c. 780–850 CE · Baghdad</div><p>His book <i>al-jabr</i> gave us <b>algebra</b>; his name gave us <b>algorithm</b>. He also wrote astronomical tables.</p></div>
-<div class="tile"><img src="img/astrolabe.jpg" alt=""><div class="tn">Habash al-Hasib</div><div class="td">d. c. 870 CE · Baghdad</div><p>One of the first <b>exact solutions</b> to the qibla problem, and an early use of the <b>tangent</b>.</p></div>
-<div class="tile"><img src="img/biruni.jpg" alt=""><div class="tn">al-Biruni</div><div class="td">973–1048 CE · Ghazni</div><p>Measured the Earth and wrote a whole book on finding cities' <b>coordinates</b>, so the qibla could be computed.</p></div>
+<div class="tile"><img src="img/khwarizmi.jpg" alt=""><div class="tn">al-Khwarizmi</div><div class="td">c. 780–850 CE · Baghdad</div><p>His book <i>al-jabr</i> gave us <b>algebra</b>; and the term <b>algorithm</b> is derived from his name. Also also wrote astronomical tables.</p></div>
+<div class="tile"><img src="img/astrolabe.jpg" alt=""><div class="tn">Habash al-Hasib</div><div class="td">d. c. 870 CE · Baghdad</div><p>Proposed one of the first <b>exact solutions</b> to the qibla problem, and an early use of the <b>tangent</b>.</p></div>
+<div class="tile"><img src="img/biruni.jpg" alt=""><div class="tn">al-Biruni</div><div class="td">973–1048 CE · Ghazni</div><p>Measured the Earth and wrote a whole book on finding cities' <b>coordinates</b>, so that the qibla could be computed.</p></div>
 <div class="tile"><img src="img/khalili.jpg" alt=""><div class="tn">al-Khalili</div><div class="td">c. 1365 CE · Damascus</div><p>Timekeeper of the Umayyad Mosque. His <b>table</b> gives the qibla for every latitude and longitude: about <b>2,900 answers</b>.</p></div>
 </div>
 
@@ -152,26 +150,11 @@ Notes: Even al-Ghazali, who distrusted the philosophers, wrote in Deliverance fr
 ---
 scene: math
 ---
-## The Triangle
+## Using Spherical Trig
 
-You, Mecca and the North Pole make a triangle on the sphere. Know two latitudes and one longitude difference, and **spherical trigonometry** gives you the angle: your qibla.
+To do this, you can use your position, Mecca and the North Pole make a type of "triangle" on the sphere. As long as you know the two latitudes and just one longitude difference, you ahve enough to determine the angle towards Mecca, or your qibla.
 
 Notes: Here's the idea in 20 seconds. Draw the line from the North Pole down to you, and from the North Pole down to Mecca. Those sides come from your latitudes. The angle between them at the pole is the difference in longitude. Close the triangle, and the angle at your corner is the qibla. One formula, any city: watch it work for Córdoba, Delhi, Jakarta... and Provo: 29 degrees, the answer from the start. (You can drag the white dot.)
-
----
-scene: hagia
----
-## Istanbul, 1453 CE: The Church That Was Turned
-
-Hagia Sophia was built as a church, facing east. When it became a mosque, the walls stayed put. The **mihrab** and the prayer rugs were turned toward Mecca, off-center.
-
-::: stats
-124° | Building | axis
-152° | Mecca | mecca
-28° | Off by | wrong
-:::
-
-Notes: When the Ottomans took Constantinople, they couldn't rotate a 1,000-year-old building. So they rotated the inside: the mihrab sits off-center, and the rows of worshippers stand at an angle to the walls. Architecture adapting to the qibla, instead of the other way around. (Course: From Hagia Sophia to Süleymaniye; DW on Hagia Sophia.)
 
 ---
 scene: zayed
@@ -186,16 +169,34 @@ The Sheikh Zayed Grand Mosque was laid out with the same spherical trigonometry,
 3° | Off by | plain
 :::
 
-Notes: A modern mosque designed from scratch with the math: its axis is within 3 degrees of Mecca. The same idea Habash and al-Biruni worked out over a thousand years ago.
+Notes: A modern mosque designed from scratch with the math: its axis is within 3 degrees of Mecca. The same idea Habash and al-Biruni worked out over a thousand years ago. But not every mosque got to start from scratch.
+
+---
+scene: hagia
+---
+## Istanbul, 1453 CE: The Church That Was Turned
+
+Hagia Sophia was built as a church, facing east. When it became a mosque, the **mihrab** and the prayer rugs were simply turned toward Mecca, off-center.
+
+::: stats
+124° | Building | axis
+152° | Mecca | mecca
+28° | Off by | wrong
+:::
+
+Notes: Go back to 1453. When the Ottomans took Constantinople, they couldn't rotate a 1,000-year-old building. So they rotated the inside: the mihrab sits off-center, and the rows of worshippers stand at an angle to the walls. Architecture adapting to the qibla, instead of the other way around. (Course: From Hagia Sophia to Süleymaniye; DW on Hagia Sophia.)
 
 ---
 scene: finale
+layout: closing
 ---
 ## Every Line Ends in a Circle
 
-One instruction, *face Mecca*, kept asking a harder question for a thousand years. Muslims answered it with the sky, then with buildings, then with mathematics.
+For over a thousand years, determining how to *face Mecca* went from following tradition to inspiring some of the most brilliant mathematical and astronomical minds to solve this problem.
 
-Faith didn't compete with the math here. It asked the question the math grew up to answer, and that math, algebra and algorithms and the tangent, is now everyone's.
+Al-Ghazali once wrote in *Deliverance from Error* that mathematics is demonstrative and nothing in it contradicts religion. I find it stunning that Muslims not only venerated God in art and architecture, but also in learning science and geography... and that their faith has been foundational for modern science and math.
+
+> Perhaps they were among the best to understand what it means to "seek learning even by study and also by faith"?
 
 Notes: Every line on this globe is a city facing Mecca. The rules that draw them came out of a religious question, and they're in the phone in your pocket. That's what I find beautiful about the Islamic humanities: worship that turned into geometry, architecture and astronomy that the whole world now uses. Thank you.
 
@@ -206,7 +207,7 @@ layout: wide
 ## Sources
 
 <div class="cols">
-<h3>Course materials</h3>
+<h3>Course Materials</h3>
 <p>Qur'an 2:142–150, with Sells, <i>Approaching the Qur'an</i>.</p>
 <p>Afsaruddin, "What Is the Islamic World?"; Voll, "Islam" (historical overview).</p>
 <p>Met Museum, "The Five Pillars of Islam"; "Guide to Muslim Prayers"; "The Islamic Pilgrimage to Mecca Explained."</p>
@@ -215,10 +216,11 @@ layout: wide
 <p>Milwright, "Islamic Art, Architecture and Glazed Ware" (NCHI 4); Khamseen, "Mihrab" and "Qubba."</p>
 <p>"How Islamic Architecture Shaped Europe"; "From Hagia Sophia to Süleymaniye Mosque"; DW, "Turkish court rules Hagia Sophia can revert to a mosque."</p>
 <p>TED-Ed, "The Complex Geometry of Islamic Design."</p>
-<h3>Beyond the course</h3>
+<h3>Other Fascinating Sources to Look At!</h3>
 <p>Hawkins & King, "On the Orientation of the Ka'ba," <i>Journal for the History of Astronomy</i> 13 (1982).</p>
 <p>King, <i>World-Maps for Finding the Direction and Distance to Mecca</i> (Brill, 1999); King, "The Sacred Geography of Islam."</p>
 <p>King, <i>Astronomy in the Service of Islam</i> (Variorum, 1993).</p>
+<p>King & Lorch, "Qibla Charts, Qibla Maps, and Related Instruments," <i>History of Cartography</i> 2.1 (Chicago, 1992).</p>
 <p>al-Biruni, <i>Tahdid nihayat al-amakin</i>, trans. Ali (1967).</p>
 <p>Berggren, <i>Episodes in the Mathematics of Medieval Islam</i> (2nd ed., 2016).</p>
 <p>Building axes measured from OpenStreetMap footprints; imagery Esri; portraits from Soviet stamps (1973, 1983); al-Khalili's table, Damascus copy.</p>
