@@ -33,7 +33,7 @@ process.on('SIGINT', () => { restore(); out('\n' + dim('  [qibla] received SIGIN
 const SPIN = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
 const LABEL_W = 40;
 let stepNo = 0;
-const TOTAL = 18;
+const TOTAL = 16;
 
 function row(icon, label, detail, time = '') {
   const n = dim(`[${String(stepNo).padStart(2, '0')}/${TOTAL}]`);
@@ -160,8 +160,8 @@ const SHADES = [[255, 236, 170], [246, 220, 140], [238, 205, 115], [232, 191, 92
 out();
 for (let i = 0; i < BANNER.length; i++) { out('   ' + rgb(...SHADES[i])(BANNER[i])); await sleep(60); }
 out();
-const cesiumVer = (read('vendor/cesium/Cesium.js').slice(0, 400).match(/Version\s+([\d.]+)/i) || [])[1] || '?';
-out('   ' + dim(`build ${new Date().toISOString().slice(0, 10).replace(/-/g, '.')} · cesium ${cesiumVer} · node ${process.versions.node} · ${os.platform()}/${os.arch()}`));
+const mlVer = (read('vendor/maplibre/maplibre-gl.mjs').slice(0, 300).match(/v(\d+\.\d+\.\d+)/) || [])[1] || '?';
+out('   ' + dim(`build ${new Date().toISOString().slice(0, 10).replace(/-/g, '.')} · maplibre ${mlVer} · node ${process.versions.node} · ${os.platform()}/${os.arch()}`));
 out();
 await sleep(250);
 
@@ -177,16 +177,11 @@ const vol = await step('Mounting static volume ./site', async (set) => {
   return `${v.files.toLocaleString('en-US')} files · ${MB(v.bytes)} MB`;
 }, { bars: true });
 
-await step('Loading CesiumJS globe engine', async (set) => {
-  const v = walk(path.join(ROOT, 'vendor/cesium'));
-  await progress(set, v.bytes / 1048576, 'MB', 1300, (n) => n.toFixed(1));
-  return `v${cesiumVer} · ${MB(v.bytes)} MB`;
+await step('Loading MapLibre GL engine', async (set) => {
+  const v = walk(path.join(ROOT, 'vendor/maplibre'));
+  await progress(set, v.bytes / 1048576, 'MB', 900, (n) => n.toFixed(1));
+  return `v${mlVer} · ${MB(v.bytes)} MB`;
 }, { bars: true });
-
-await step('Registering web workers', async () => {
-  const n = fs.readdirSync(path.join(ROOT, 'vendor/cesium/Workers')).filter((f) => f.endsWith('.js')).length;
-  return `${n} worker modules`;
-});
 
 await step('Resolving WGS84 ellipsoid', async () => 'a = 6378137.0 m · 1/f = 298.257223563 · EPSG:4326');
 
@@ -217,15 +212,10 @@ await step('Generating geodesic arc buffers', async (set) => {
   return `${nCities.toLocaleString('en-US')} arcs × 65 = ${verts.toLocaleString('en-US')} vertices`;
 }, { bars: true });
 
-const slidesSrc = read('js/slides.js');
-await step('Loading slide manifest', async () => {
-  const slides = (slidesSrc.match(/^\s{4}section: \d/gm) || []).length;
-  return `${slides} slides · 5 sections`;
-});
-
-await step('Mounting flyover quips', async () => {
-  const q = slidesSrc.slice(slidesSrc.indexOf('const QUIPS'), slidesSrc.indexOf('];', slidesSrc.indexOf('const QUIPS')));
-  return `${(q.match(/text:/g) || []).length} annotations`;
+const slidesSrc = read('slides.md');
+await step('Loading slides.md', async () => {
+  const slides = (slidesSrc.match(/^scene:/gm) || []).length;
+  return `${slides} slides`;
 });
 
 await step('Preloading image assets', async (set) => {
@@ -242,15 +232,15 @@ await step('Probing imagery tile server', async () => {
   } catch { return { warn: 'unreachable · map tiles will not load (check Wi-Fi)' }; }
 });
 
-await step('Verifying Cesium ion token', async () => {
-  const tok = (read('js/config.js').match(/ionToken:\s*'([^']*)'/) || [])[1];
-  if (!tok) return { warn: 'not set · photoreal 3D off (flat imagery)' };
+await step('Verifying ion satellite token', async () => {
+  const tok = (read('config.js').match(/ionToken:\s*'([^']*)'/) || [])[1];
+  if (!tok) return { warn: 'not set · using Esri imagery' };
   try {
     // Send the same Origin/Referer the browser will, so tokens restricted to localhost validate.
     const origin = `http://localhost:${PORT}`;
-    const r = await timedFetch(`https://api.cesium.com/v1/assets/2275207/endpoint?access_token=${encodeURIComponent(tok)}`, { headers: { Origin: origin, Referer: origin + '/', Accept: 'application/json' } });
-    if (r.status === 200) return `valid · Google Photorealistic 3D Tiles online · ${r.ms} ms`;
-    if (r.status === 404) return { warn: 'valid token, but add Google 3D Tiles from the Asset Depot' };
+    const r = await timedFetch(`https://api.cesium.com/v1/assets/3830182/endpoint?access_token=${encodeURIComponent(tok)}`, { headers: { Origin: origin, Referer: origin + '/', Accept: 'application/json' } });
+    if (r.status === 200) return `valid · Google satellite online · ${r.ms} ms`;
+    if (r.status === 404) return { warn: 'valid token, but add Google Maps 2D Satellite from the Asset Depot' };
     if (r.status === 403) return { warn: 'HTTP 403 · check the token\'s Allowed URLs include ' + origin };
     return { warn: `rejected · HTTP ${r.status}` };
   } catch { return { warn: 'could not reach api.cesium.com' }; }
