@@ -148,6 +148,12 @@ function beamImage() {
   g.beginPath(); g.arc(cx, cy, 8, 0, 2 * Math.PI); g.fillStyle = '#4a86f0'; g.fill();
   return g.getImageData(0, 0, S, S);
 }
+function kaabaImage() {
+  const S = 36, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
+  g.fillStyle = '#e0a93b'; g.fillRect(4, 4, S - 8, S - 8); g.fillStyle = '#0b0b0b'; g.fillRect(8, 8, S - 16, S - 16);
+  g.fillStyle = '#e0a93b'; g.fillRect(8, 13, S - 16, 3);   // the gold band of the kiswa
+  return g.getImageData(0, 0, S, S);
+}
 const HEAD_PX = 26;   // head length on screen (CSS px) at size 1
 const metersPerPx = (lat) => (40075016.7 * Math.cos(rad(lat))) / (512 * 2 ** map.getZoom());
 
@@ -172,8 +178,9 @@ const ready = new Promise((res) => map.on('load', res)).then(async () => {
   map.addLayer({ id: 'bldg', type: 'fill-extrusion', source: 'bldg', minzoom: 13.5,
     paint: { 'fill-extrusion-color': ['to-color', ['get', 'c'], '#ece7de'], 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-base': ['get', 'mh'],
       'fill-extrusion-opacity': ['interpolate', ['linear'], ['zoom'], 13.5, 0, 14.6, 1], 'fill-extrusion-vertical-gradient': true } });
-  map.addSource('draw', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-  map.addSource('finale', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  // tolerance 0: a straight flat-map line must keep its vertices, or on the globe it is drawn as a great circle
+  map.addSource('draw', { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, tolerance: 0 });
+  map.addSource('finale', { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, tolerance: 0 });
   map.addLayer({ id: 'finale', type: 'line', source: 'finale', layout: { 'line-cap': 'round' },
     paint: { 'line-width': ['get', 'w'], 'line-opacity': 0, 'line-color': '#e0a93b' } });
   const isK = (k) => ['==', ['get', 'kind'], k];
@@ -195,6 +202,9 @@ const ready = new Promise((res) => map.on('load', res)).then(async () => {
     layout: { 'icon-image': 'arrowhead', 'icon-rotate': ['get', 'brg'], 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map',
       'icon-anchor': 'top', 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-size': ['get', 'size'] },
     paint: { 'icon-color': ['get', 'color'], 'icon-opacity': ['get', 'alpha'] } });
+  map.addImage('kaaba', kaabaImage(), { pixelRatio: 2 });
+  map.addLayer({ id: 'kaaba', type: 'symbol', source: 'draw', filter: isK('kaaba'),
+    layout: { 'icon-image': 'kaaba', 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-pitch-alignment': 'viewport' } });
   map.addLayer({ id: 'pins', type: 'circle', source: 'draw', filter: isK('pin'),
     paint: { 'circle-radius': 6.5, 'circle-color': ['get', 'color'], 'circle-stroke-color': 'rgba(0,0,0,.55)', 'circle-stroke-width': 2, 'circle-pitch-alignment': 'map' } });
   // Grabs the camera matrix every frame so the overlay canvas can draw in 3D (metres above the ground).
@@ -511,152 +521,136 @@ function skyDome(R = 150) {
 // Up close, everything but a pool of light around the featured mosque darkens. `night` darkens it all.
 const spot = (() => {
   const el = document.createElement('div'); el.id = 'spot';
-  let ll = null, r = 190;
+  let ll = null, r = 190, dark = 0.74;
   function update() {
     if (!ll) return;
     const p = map.project(ll), q = map.project(Geo.destination(ll, map.getBearing() + 90, r));
     const a = Math.hypot(q.x - p.x, q.y - p.y), b = a * 1.7;
-    el.style.background = `radial-gradient(circle ${b}px at ${p.x}px ${p.y}px, rgba(255,238,205,.10) 0, rgba(255,238,205,.05) ${a * 0.75}px, rgba(4,6,10,0) ${a}px, rgba(4,6,10,.74) ${b}px)`;
+    el.style.background = `radial-gradient(circle ${b}px at ${p.x}px ${p.y}px, rgba(255,238,205,.10) 0, rgba(255,238,205,.05) ${a * 0.75}px, rgba(4,6,12,0) ${a}px, rgba(4,6,12,${dark}) ${b}px)`;
   }
   map.on('render', update);
   return {
     mount() { map.getCanvasContainer().insertBefore(el, map.getCanvas().nextSibling); },
-    on(site, radius = 190) { ll = site; r = radius; el.className = ''; update(); requestAnimationFrame(() => el.classList.add('on')); },
-    night() { ll = null; el.style.background = 'rgba(5,9,24,.62)'; el.className = 'on'; },
+    on(site, radius = 190, darkness = 0.74) { ll = site; r = radius; dark = darkness; el.className = ''; update(); requestAnimationFrame(() => el.classList.add('on')); },
     off() { el.classList.remove('on'); },
   };
 })();
 
-// ---------------------------------------------------------------- the math demo (its own sphere, in space)
-// You, Mecca and the North Pole make a triangle on the sphere. Two sides come from the latitudes, the angle at
-// the pole from the longitude difference; spherical trigonometry gives the angle at you: the qibla.
-const mathDemo = (() => {
-  const cv = document.createElement('canvas'); cv.id = 'math'; document.body.appendChild(cv);
-  const g = cv.getContext('2d');
-  const panel = document.createElement('div'); panel.id = 'mathpanel'; document.body.appendChild(panel);
-  panel.innerHTML = `<div class="mp-k">Three numbers in</div>
+// ---------------------------------------------------------------- the math, drawn on the real globe
+// You, Mecca and the North Pole make a triangle. Two sides come from the latitudes, the angle at the pole from
+// the longitude difference; spherical trigonometry gives the angle at you: the qibla. Drag the white dot.
+const v3 = (lon, lat) => [Math.cos(rad(lat)) * Math.cos(rad(lon)), Math.cos(rad(lat)) * Math.sin(rad(lon)), Math.sin(rad(lat))];
+const ll3 = (v) => [deg(Math.atan2(v[1], v[0])), deg(Math.asin(clamp(v[2], -1, 1)))];
+const vnorm = (v) => { const n = Math.hypot(...v) || 1; return v.map((x) => x / n); };
+const vdot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const slerp = (a, b, f) => {
+  const d = Math.acos(clamp(vdot(a, b), -1, 1));
+  if (d < 1e-6) return a.slice();
+  const A = Math.sin((1 - f) * d) / Math.sin(d), B = Math.sin(f * d) / Math.sin(d);
+  return [A * a[0] + B * b[0], A * a[1] + B * b[1], A * a[2] + B * b[2]];
+};
+const mathPanel = (() => {
+  const el = document.createElement('div'); el.id = 'mathpanel'; document.body.appendChild(el);
+  el.innerHTML = `<div class="mp-k">Three Numbers In</div>
     <div class="mp-row"><span class="w">your latitude</span><span class="w">Mecca's latitude</span><span class="l">the longitude difference</span></div>
     <div class="mp-f">tan&thinsp;<i>q</i> = sin&thinsp;Δλ ⁄ (cos&thinsp;φ · tan&thinsp;φ<sub>M</sub> − sin&thinsp;φ · cos&thinsp;Δλ)</div>
-    <div class="mp-k">One direction out, for any city on Earth</div>`;
+    <div class="mp-k">One Direction Out, for Any City on Earth</div>`;
+  return el;
+})();
+const mathState = { on: false };
+map.on('mousedown', (e) => {
+  const S = mathState; if (!S.on) return;
+  const p = map.project(ll3(S.P));
+  if (Math.hypot(e.point.x - p.x, e.point.y - p.y) < 26) { e.preventDefault(); S.dragging = true; S.user = true; }
+  else S.follow = false;   // the presenter is panning the globe: stop steering it
+});
+map.on('mousemove', (e) => { const S = mathState; if (S.on && S.dragging) { S.P = v3(e.lngLat.lng, e.lngLat.lat); S.name = 'You'; } });
+map.on('mouseup', () => { mathState.dragging = false; });
+
+function mathOnGlobe() {
   const TOUR = [['Baghdad', 44.37, 33.31], ['Córdoba', -4.78, 37.88], ['Cairo', 31.24, 30.04], ['Samarkand', 67.0, 39.65],
     ['Delhi', 77.21, 28.61], ['Jakarta', 106.85, -6.2], ['Provo', -111.66, 40.23], ['Baghdad', 44.37, 33.31]];
-  const v3 = (lon, lat) => [Math.cos(rad(lat)) * Math.cos(rad(lon)), Math.cos(rad(lat)) * Math.sin(rad(lon)), Math.sin(rad(lat))];
-  const ll3 = (v) => [deg(Math.atan2(v[1], v[0])), deg(Math.asin(clamp(v[2], -1, 1)))];
-  const norm = (v) => { const n = Math.hypot(...v) || 1; return v.map((x) => x / n); };
-  const slerp = (a, b, f) => {
-    const d = Math.acos(clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1));
-    if (d < 1e-6) return a.slice();
-    const A = Math.sin((1 - f) * d) / Math.sin(d), B = Math.sin(f * d) / Math.sin(d);
-    return [A * a[0] + B * b[0], A * a[1] + B * b[1], A * a[2] + B * b[2]];
-  };
-  const M = v3(...KAABA), NP = [0, 0, 1];
-  let on = false, t0 = 0, cx = 0, cy = 0, R = 1, view = { lon: 44, lat: 30 }, P = v3(44.37, 33.31), pName = 'Baghdad', user = false, dragging = false;
-  const basis = () => {
-    const l = rad(view.lon), f = rad(view.lat);
-    return { C: [Math.cos(f) * Math.cos(l), Math.cos(f) * Math.sin(l), Math.sin(f)], E: [-Math.sin(l), Math.cos(l), 0], N: [-Math.sin(f) * Math.cos(l), -Math.sin(f) * Math.sin(l), Math.cos(f)] };
-  };
-  let B = basis();
-  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  const pr = (v) => ({ x: cx + R * dot(v, B.E), y: cy - R * dot(v, B.N), z: dot(v, B.C) });
-  function unproject(sx, sy) {
-    const x = (sx - cx) / R, y = (cy - sy) / R, r2 = x * x + y * y;
-    if (r2 > 1) return null;
-    const z = Math.sqrt(1 - r2);
-    return norm([0, 1, 2].map((i) => z * B.C[i] + x * B.E[i] + y * B.N[i]));
-  }
-  // Draw a path of unit vectors: front side solid, back side faint.
+  const S = Object.assign(mathState, { on: true, P: v3(44.37, 33.31), name: 'Baghdad', user: false, dragging: false, follow: true });
+  const M = v3(...KAABA), NP = [0, 0, 1], t0 = performance.now();
+  let g, C;
+  const pr = (v) => { const p = map.project(ll3(v)); return { x: p.x, y: p.y, z: vdot(v, C) }; };
+  const FRONT = 0.12;
+  const arc = (a, b, f = 1, n = 64) => Array.from({ length: Math.max(2, Math.round(n * f) + 1) }, (_, k) => slerp(a, b, k / n));
   function path(pts, color, width, alpha = 1) {
     let prev = null;
+    g.lineCap = 'round';
     for (const v of pts) {
       const p = pr(v);
-      if (prev) {
-        const front = p.z > 0 && prev.z > 0;
-        g.globalAlpha = alpha * (front ? 1 : 0.18); g.strokeStyle = color; g.lineWidth = front ? width : 1;
-        g.beginPath(); g.moveTo(prev.x, prev.y); g.lineTo(p.x, p.y); g.stroke();
+      if (prev && p.z > FRONT && prev.z > FRONT) {
+        for (const [w, al] of [[width + 4, 0.35], [width, 1]]) {
+          g.globalAlpha = alpha * al; g.strokeStyle = al < 1 ? 'rgba(0,0,0,1)' : color; g.lineWidth = w;
+          g.beginPath(); g.moveTo(prev.x, prev.y); g.lineTo(p.x, p.y); g.stroke();
+        }
       }
       prev = p;
     }
     g.globalAlpha = 1;
   }
-  const arc = (a, b, f = 1, n = 64) => Array.from({ length: Math.max(2, Math.round(n * f) + 1) }, (_, k) => slerp(a, b, (k / n)));
-  function angleMark(V, A, Bv, color, r, alpha, text) {   // the angle at V between the arcs toward A and toward Bv
-    const p = pr(V); if (p.z < 0.05) return;
-    const pa = pr(slerp(V, A, 0.04)), pb = pr(slerp(V, Bv, 0.04));
-    let a1 = Math.atan2(pa.y - p.y, pa.x - p.x), a2 = Math.atan2(pb.y - p.y, pb.x - p.x);
-    let d = a2 - a1; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
-    g.globalAlpha = alpha * 0.28; g.fillStyle = color; g.beginPath(); g.moveTo(p.x, p.y); g.arc(p.x, p.y, r, a1, a1 + d, d < 0); g.closePath(); g.fill();
-    g.globalAlpha = alpha; g.strokeStyle = color; g.lineWidth = 2; g.beginPath(); g.arc(p.x, p.y, r, a1, a1 + d, d < 0); g.stroke();
-    if (text) { const m = a1 + d / 2; txt(text, p.x + Math.cos(m) * (r + 16), p.y + Math.sin(m) * (r + 16), color, alpha, 'center'); }
-    g.globalAlpha = 1;
-  }
   function txt(s, x, y, color, alpha = 1, align = 'left', font = '600 15px "Public Sans", sans-serif') {
     g.globalAlpha = alpha; g.font = font; g.textAlign = align; g.textBaseline = 'middle';
-    g.lineWidth = 4; g.strokeStyle = 'rgba(5,7,12,.85)'; g.strokeText(s, x, y); g.fillStyle = color; g.fillText(s, x, y); g.globalAlpha = 1;
+    g.lineWidth = 4; g.strokeStyle = 'rgba(5,7,12,.9)'; g.strokeText(s, x, y); g.fillStyle = color; g.fillText(s, x, y); g.globalAlpha = 1;
   }
-  function pt(v, color, label, alpha, side = 1) {
-    const p = pr(v); if (p.z < 0) return;
-    g.globalAlpha = alpha; g.fillStyle = color; g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 2;
-    g.beginPath(); g.arc(p.x, p.y, 6, 0, 6.29); g.fill(); g.stroke();
-    if (label) txt(label, p.x + 12 * side, p.y - 12, color, alpha, side > 0 ? 'left' : 'right');
-  }
-  let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const sky = Array.from({ length: 420 }, () => [rnd(), rnd(), rnd() * 1.2 + 0.2, rnd() * 6.3]);
-  function frame() {
-    if (!on) return;
-    const dpr = devicePixelRatio || 1, W = innerWidth, H = innerHeight;
-    if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const t = (performance.now() - t0) / 1000;
-    const free = H * 0.72; cx = W / 2; cy = free / 2; R = 0.48 * Math.min(free, W);
-    g.fillStyle = '#05070b'; g.fillRect(0, 0, W, H);
-    for (const [x, y, s, ph] of sky) { g.globalAlpha = 0.35 + 0.3 * Math.sin(t * 1.3 + ph); g.fillStyle = '#dfe8ff'; g.fillRect(x * W, y * H, s, s); }
+  function angleMark(V, A, B, color, r, alpha, text) {
+    const p = pr(V); if (p.z < FRONT) return;
+    const pa = pr(slerp(V, A, 0.03)), pb = pr(slerp(V, B, 0.03));
+    const a1 = Math.atan2(pa.y - p.y, pa.x - p.x), a2 = Math.atan2(pb.y - p.y, pb.x - p.x);
+    let d = a2 - a1; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+    g.globalAlpha = alpha * 0.3; g.fillStyle = color; g.beginPath(); g.moveTo(p.x, p.y); g.arc(p.x, p.y, r, a1, a1 + d, d < 0); g.closePath(); g.fill();
+    g.globalAlpha = alpha; g.strokeStyle = color; g.lineWidth = 2.5; g.beginPath(); g.arc(p.x, p.y, r, a1, a1 + d, d < 0); g.stroke();
+    if (text) { const m = a1 + d / 2; txt(text, p.x + Math.cos(m) * (r + 18), p.y + Math.sin(m) * (r + 18), color, alpha, 'center', '700 16px "Public Sans", sans-serif'); }
     g.globalAlpha = 1;
-    // the tour: after the explanation, "you" moves from city to city and the answer updates live
-    const T0 = 20, SEG = 3.4;
-    if (!user && t > T0) {
-      const k = Math.floor((t - T0) / SEG) % (TOUR.length - 1), f = smooth01(((t - T0) % SEG) / 1.7);
-      const a = v3(TOUR[k][1], TOUR[k][2]), b = v3(TOUR[k + 1][1], TOUR[k + 1][2]);
-      P = slerp(a, b, f); pName = f > 0.5 ? TOUR[k + 1][0] : TOUR[k][0];
-    }
-    // keep you, Mecca and the pole in view
-    const mid = norm([P[0] + M[0], P[1] + M[1], P[2] + M[2] + 0.6]), [tl, tf] = ll3(mid);
-    if (!dragging) { view.lon += wrap180(tl - view.lon) * 0.04; view.lat += (clamp(tf, 15, 55) - view.lat) * 0.04; }
-    B = basis();
-    const show = smooth01(t / 1.5);
-    // sphere: outline, graticule
-    g.globalAlpha = show; const gr = g.createRadialGradient(cx - R * 0.3, cy - R * 0.35, R * 0.1, cx, cy, R);
-    gr.addColorStop(0, '#1b2a44'); gr.addColorStop(1, '#0a1020'); g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, R, 0, 6.29); g.fill();
-    g.strokeStyle = '#8fb3ff'; g.lineWidth = 1.2; g.globalAlpha = 0.5 * show; g.beginPath(); g.arc(cx, cy, R, 0, 6.29); g.stroke();
-    for (let lat = -60; lat <= 60; lat += 30) path(Array.from({ length: 73 }, (_, k) => v3(-180 + k * 5, lat)), '#8fb3ff', 0.8, 0.22 * show);
-    for (let lon = -180; lon < 180; lon += 30) path(Array.from({ length: 37 }, (_, k) => v3(lon, -90 + k * 5)), '#8fb3ff', 0.8, 0.22 * show);
-    const s1 = smooth01((t - 2) / 2.5), s2 = smooth01((t - 4.5) / 2.5), s3 = smooth01((t - 7.5) / 1.5), s4 = smooth01((t - 9.5) / 2.5), s5 = smooth01((t - 12.5) / 1.5);
-    // sides from the pole (meridians), the arc you-Mecca, and the triangle
-    if (s4 > 0.99) { g.globalAlpha = 0.12; g.fillStyle = '#e0a93b'; g.beginPath(); [...arc(NP, P), ...arc(P, M), ...arc(M, NP)].forEach((v, i) => { const p = pr(v); i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y); }); g.fill(); g.globalAlpha = 1; }
-    if (s1 > 0) path(arc(NP, P, s1), '#ffffff', 2.5);
-    if (s2 > 0) path(arc(NP, M, s2), '#ffffff', 2.5);
-    if (s4 > 0) path(arc(P, M, s4), '#e0a93b', 4);
-    const q = Geo.bearing(ll3(P), KAABA);
-    if (s3 > 0) angleMark(NP, P, M, '#7fb0ff', 34, s3, 'Δλ');
-    if (s5 > 0) angleMark(P, NP, M, '#e0a93b', 40, s5, `${Math.round(q)}°`);
-    const half = (a, b) => pr(norm([a[0] + b[0], a[1] + b[1], a[2] + b[2]]));
-    if (s1 > 0.9 && t < 19) { const m = half(NP, P); if (m.z > 0) txt('90° − your latitude', m.x - 10, m.y, '#fff', s1 * smooth01((19 - t) / 1), 'right'); }
-    if (s2 > 0.9 && t < 19) { const m = half(NP, M); if (m.z > 0) txt("90° − Mecca's latitude", m.x + 10, m.y, '#fff', s2 * smooth01((19 - t) / 1)); }
-    pt(NP, '#ffffff', 'North Pole', smooth01((t - 1) / 1));
-    pt(M, '#e0a93b', 'Mecca', smooth01((t - 1) / 1));
-    pt(P, '#ffffff', null, smooth01((t - 1) / 1));
-    const p = pr(P);
-    if (p.z > 0) txt(t > 13 ? `${pName} · qibla ${Math.round(q)}°` : pName, p.x - 12, p.y + 16, '#fff', smooth01((t - 1) / 1), 'right', '600 16px "Public Sans", sans-serif');
-    panel.classList.toggle('on', t > 14);
-    requestAnimationFrame(frame);
   }
-  cv.addEventListener('pointerdown', (e) => { const v = unproject(e.clientX, e.clientY); if (v) { user = dragging = true; P = v; pName = 'You'; cv.setPointerCapture(e.pointerId); } });
-  cv.addEventListener('pointermove', (e) => { if (!dragging) return; const v = unproject(e.clientX, e.clientY); if (v) P = v; });
-  cv.addEventListener('pointerup', () => { dragging = false; });
-  return {
-    start() { if (on) return; on = true; user = false; P = v3(44.37, 33.31); pName = 'Baghdad'; view = { lon: 44, lat: 30 }; t0 = performance.now(); cv.classList.add('on'); requestAnimationFrame(frame); },
-    stop() { on = false; cv.classList.remove('on'); panel.classList.remove('on'); },
+  function dot(v, fill, alpha, square = false) {
+    const p = pr(v); if (p.z < FRONT) return;
+    g.globalAlpha = alpha; g.fillStyle = fill; g.strokeStyle = square ? COLOR.mecca : 'rgba(0,0,0,.7)'; g.lineWidth = 2;
+    g.beginPath(); square ? g.rect(p.x - 6, p.y - 6, 12, 12) : g.arc(p.x, p.y, 7, 0, 6.29); g.fill(); g.stroke(); g.globalAlpha = 1;
+  }
+  return (ctx2d) => {
+    g = ctx2d;
+    const t = (performance.now() - t0) / 1000;
+    const c = map.getCenter(); C = v3(c.lng, c.lat);
+    // the tour: after the explanation, "you" travels from city to city and the answer updates live
+    const T0 = 19, SEG = 3.6;
+    if (!S.user && t > T0) {
+      const k = Math.floor((t - T0) / SEG) % (TOUR.length - 1), f = smooth01(((t - T0) % SEG) / 1.8);
+      S.P = slerp(v3(TOUR[k][1], TOUR[k][2]), v3(TOUR[k + 1][1], TOUR[k + 1][2]), f);
+      S.name = f > 0.5 ? TOUR[k + 1][0] : TOUR[k][0];
+    }
+    // steer the globe so you, Mecca and the pole stay in view
+    if (S.follow && !S.dragging && t > T0) {
+      const [tl, tf] = ll3(vnorm([S.P[0] + M[0], S.P[1] + M[1], S.P[2] + M[2] + 0.5]));
+      const lat = c.lat + (clamp(tf, 22, 50) - c.lat) * 0.04, lon = c.lng + wrap180(tl - c.lng) * 0.04;
+      map.jumpTo({ center: [lon, lat], zoom: globeZoom(lat) });
+    }
+    const s1 = smooth01((t - 1.5) / 2.5), s2 = smooth01((t - 4) / 2.5), s3 = smooth01((t - 7) / 1.5), s4 = smooth01((t - 9) / 2.5), s5 = smooth01((t - 12) / 1.5);
+    if (s1 > 0) path(arc(NP, S.P, s1), '#ffffff', 2.5);
+    if (s2 > 0) path(arc(NP, M, s2), '#ffffff', 2.5);
+    if (s4 > 0) path(arc(S.P, M, s4), COLOR.mecca, 4.5);
+    const q = Geo.bearing(ll3(S.P), KAABA);
+    if (s3 > 0) angleMark(NP, S.P, M, COLOR.lapis, 30, s3, 'Δλ');
+    if (s5 > 0) angleMark(S.P, NP, M, COLOR.mecca, 42, s5, `${Math.round(q)}°`);
+    const mid = (a, b) => pr(vnorm([a[0] + b[0], a[1] + b[1], a[2] + b[2]]));
+    const fadeOut = smooth01((T0 - t) / 1.2);
+    if (s1 > 0.9 && fadeOut > 0) { const m = mid(NP, S.P); if (m.z > FRONT) txt('90° − Your Latitude', m.x - 12, m.y, '#fff', fadeOut, 'right'); }
+    if (s2 > 0.9 && fadeOut > 0) { const m = mid(NP, M); if (m.z > FRONT) txt("90° − Mecca's Latitude", m.x + 12, m.y, '#fff', fadeOut); }
+    const a0 = smooth01((t - 0.5) / 1);
+    dot(NP, '#ffffff', a0); dot(M, '#111', a0, true); dot(S.P, '#ffffff', a0);
+    const pn = pr(NP); if (pn.z > FRONT) txt('North Pole', pn.x + 12, pn.y - 12, '#fff', a0);
+    const pm = pr(M); if (pm.z > FRONT) txt('Mecca', pm.x + 12, pm.y + 14, COLOR.mecca, a0);
+    // name label on the far side of "you" from Mecca, so it never sits on the angle mark
+    const pp = pr(S.P);
+    if (pp.z > FRONT) {
+      const dx = pp.x - pm.x, dy = pp.y - pm.y, dl = Math.hypot(dx, dy) || 1, ox = (dx / dl) * 30, oy = (dy / dl) * 30;
+      txt(t > 12.5 ? `${S.name} · Qibla ${Math.round(q)}°` : S.name, pp.x + ox, pp.y + oy, '#fff', a0, ox >= 0 ? 'left' : 'right', '700 16px "Public Sans", sans-serif');
+    }
+    mathPanel.classList.toggle('on', t > 13.5);
   };
-})();
+}
 
 function makeCtx(token) {
   const alive = () => token === state.token;
@@ -665,7 +659,7 @@ function makeCtx(token) {
     alive,
     wait: (ms) => (alive() ? new Promise((r) => setTimeout(() => alive() && r(), ms)) : never),
     travel: (o) => (alive() ? travel(o, alive) : never),
-    pin(ll, color = COLOR.mecca) { draw.feats.push(() => [{ type: 'Feature', properties: { kind: 'pin', color }, geometry: { type: 'Point', coordinates: ll } }]); redraw(); },
+    pin(ll, color = COLOR.mecca) { const kind = ll === KAABA ? 'kaaba' : 'pin'; draw.feats.push(() => [{ type: 'Feature', properties: { kind, color }, geometry: { type: 'Point', coordinates: ll } }]); redraw(); },
     label: (ll, html, color, o) => alive() && label(ll, html, color, o),
     arrow({ from, to, bearing, length, rhumb = false, color = COLOR.mecca, width = 5, alpha = 1, head = true, dash = false, grow = 0 }) {
       if (!alive()) return never;
@@ -701,8 +695,9 @@ function makeCtx(token) {
     beam(ll, brg, alpha = 1) { draw.feats.push(() => [{ type: 'Feature', properties: { kind: 'beam', brg, alpha }, geometry: { type: 'Point', coordinates: ll } }]); redraw(); },
     fx: (fn) => alive() && fx.add(fn),
     // A pool of light on one mosque; the rest of the city darkens around it.
-    spotlight(ll, r) { if (alive()) spot.on(ll, r); },
-    night() { if (alive()) spot.night(); },
+    spotlight(ll, r, dark) { if (alive()) spot.on(ll, r, dark); },
+    // show only one site's featured building (the sky slide keeps just the Kaaba)
+    onlyBuilding(site) { if (alive()) map.setFilter('bldg', ['==', ['get', 'f'], site]); },
     // Flat map inside its frame, no motion.
     flatMap() {
       stopCamera();
@@ -766,7 +761,7 @@ async function building(ctx, site, name, { zoom = 17.2, L = 160, light = 120 } =
   await ctx.arrow({ from: site.ll, bearing: site.axis, length: L, color: COLOR.axis, width: 5, grow: 900 });
   // when the two arrows nearly agree, push the labels apart
   const sep = off < 12 ? Math.sign(Geo.diff(q, site.axis)) * 1 : 0;
-  ctx.label(tipB, `Building faces <small>${fmt(site.axis)}</small>`, '#fff', sep ? { anchor: sep > 0 ? 'bottom' : 'top', gap: 14 } : { away: site.ll });
+  ctx.label(tipB, `Building Faces <small>${fmt(site.axis)}</small>`, '#fff', sep ? { anchor: sep > 0 ? 'bottom' : 'top', gap: 14 } : { away: site.ll });
   await ctx.wait(250);
   await ctx.arrow({ from: site.ll, bearing: q, length: L, color: COLOR.mecca, width: 5, grow: 900 });
   ctx.label(tipQ, `Mecca <small>${fmt(q)}</small>`, COLOR.mecca, sep ? { anchor: sep > 0 ? 'top' : 'bottom', gap: 14 } : { away: site.ll });
@@ -777,10 +772,10 @@ async function building(ctx, site, name, { zoom = 17.2, L = 160, light = 120 } =
 
 // The world split around the Kaaba: each wall faces a region (its corners point roughly N, E, S, W).
 const WALLS = [
-  { from: 287, to: 17, color: '#7fb0ff', name: 'Syria · Egypt · North Africa', at: [332, 1900e3] },
-  { from: 17, to: 107, color: '#e0a93b', name: 'Iraq · Persia · India', at: [62, 2100e3] },
-  { from: 107, to: 197, color: '#79c19a', name: 'Yemen', at: [152, 1250e3] },
-  { from: 197, to: 287, color: '#c79be0', name: 'Abyssinia · Sudan', at: [242, 1700e3] },
+  { from: 284, to: 14, color: '#6fa8dc', name: 'Syria · Egypt · North Africa', at: [330, 1900e3] },
+  { from: 14, to: 104, color: '#e0a93b', name: 'Iraq · Persia · India', at: [60, 2100e3] },
+  { from: 104, to: 194, color: '#5fbfa6', name: 'Yemen', at: [150, 1250e3] },
+  { from: 194, to: 284, color: '#d8cdb5', name: 'Abyssinia · Sudan', at: [240, 1700e3] },
 ];
 
 const SCENES = {
@@ -807,39 +802,47 @@ const SCENES = {
     const gc = Geo.greatCircle(SITES.provo, KAABA, 100);
     ctx.label(gc[30], `<span class="big">29°</span><small>True qibla · NNE</small>`, COLOR.mecca, { anchor: 'top', gap: 16 });
   },
-  // The first two centuries: every early mosque as a "which way it faces" beam, true Mecca as a gold needle.
+  // The first two centuries: each early mosque is a "which way it faces" beam; the gold line runs to Mecca.
   early: async (ctx) => {
     await ctx.globe();
     await ctx.travel({ center: [20, 31], zoom: globeZoom(31) + 1.25 });
-    ctx.pin(KAABA, COLOR.mecca);
-    ctx.label(KAABA, '<b>Mecca</b>', COLOR.mecca, { anchor: 'right' });
+    ctx.pin(KAABA);
+    ctx.label(KAABA, '<b>Mecca</b>', COLOR.mecca, { anchor: 'right', gap: 14 });
+    const LEAD = { 'Córdoba': [300, 520e3], Kairouan: [345, 520e3], Damascus: [40, 520e3], Medina: [262, 620e3], "Sana'a": [110, 520e3] };
     for (const [name, lon, lat, axis] of EARLY) {
       if (!ctx.alive()) return;
-      const ll = [lon, lat], q = Geo.bearing(ll, KAABA);
-      ctx.line({ from: ll, bearing: q, length: 420e3, color: COLOR.mecca, width: 2, alpha: 0.9 });
+      const ll = [lon, lat], q = Geo.bearing(ll, KAABA);   // q: the true qibla, for the 'off by' label
       ctx.beam(ll, axis);
-      const side = { Medina: 'left', Damascus: 'right', Kairouan: 'bottom', 'Córdoba': 'bottom', "Sana'a": 'right' }[name];
-      if (side) ctx.label(ll, `${name} <small>${Math.round(Math.abs(Geo.diff(axis, q)))}° off</small>`, '#fff', { anchor: side, gap: 22 });
-      await ctx.wait(220);
+      const lead = LEAD[name];
+      if (lead) {
+        const end = Geo.destination(ll, lead[0], lead[1]), b = lead[0];
+        ctx.line({ from: ll, to: end, color: '#ffffff', width: 1, alpha: 0.8 });
+        const anchor = b > 45 && b < 135 ? 'right' : b > 225 && b < 315 ? 'left' : b >= 135 && b <= 225 ? 'bottom' : 'top';
+        ctx.label(end, `${name} <small>${Math.round(Math.abs(Geo.diff(axis, q)))}° Off</small>`, '#fff', { anchor, gap: 4 });
+      }
+      await ctx.wait(200);
     }
   },
+  // Night over Mecca: everything but the Kaaba goes, and a dome of stars rises over it.
   sky: async (ctx) => {
     await ctx.globe();
-    await ctx.travel({ center: Geo.destination(KAABA, 100, 40), zoom: 16.55, pitch: 62, bearing: 105, sway: 6 });
-    ctx.night();
-    ctx.fx(skyDome(150));
+    ctx.onlyBuilding('mecca');
+    await ctx.travel({ center: Geo.destination(KAABA, 105, 25), zoom: 17.55, pitch: 60, bearing: 105, sway: 6 });
+    ctx.spotlight(KAABA, 28, 0.86);
+    ctx.fx(skyDome(100));
+    ctx.label(KAABA, '<b>Kaaba</b>', '#fff', { anchor: 'bottom', gap: 18 });
     await ctx.wait(2600);
-    ctx.label(Geo.destination(KAABA, 149, 150), 'Canopus rises <small>149° · the long walls</small>', COLOR.lapis, { away: KAABA, gap: 18 });
+    ctx.label(Geo.destination(KAABA, 149, 100), 'Canopus Rises <small>149° · Along the Long Axis</small>', COLOR.lapis, { away: KAABA, gap: 18 });
     await ctx.wait(5600);
-    ctx.label(Geo.destination(KAABA, 65, 150), 'Midsummer sunrise <small>65° · the short walls</small>', COLOR.mecca, { away: KAABA, gap: 18 });
+    ctx.label(Geo.destination(KAABA, 65, 100), 'Midsummer Sunrise <small>65° · Along the Short Axis</small>', COLOR.mecca, { away: KAABA, gap: 18 });
   },
   walls: async (ctx) => {
     await ctx.globe();
     await ctx.travel({ center: [36, 23], zoom: globeZoom(23) + 1.15 });
-    ctx.pin(KAABA, '#ffffff');
+    ctx.pin(KAABA);
     for (const w of WALLS) {
       if (!ctx.alive()) return;
-      ctx.wedge(KAABA, w.from, w.to, 3600e3, w.color, { alpha: 0.28, edge: true, grow: 700 });
+      ctx.wedge(KAABA, w.from, w.to, 3600e3, w.color, { alpha: 0.26, edge: true, grow: 700 });
       ctx.label(Geo.destination(KAABA, w.at[0], w.at[1]), `<b>${w.name}</b>`, w.color, { anchor: 'top', gap: 0, delay: 200 });
       await ctx.wait(450);
     }
@@ -848,22 +851,20 @@ const SCENES = {
   cordoba: (ctx) => building(ctx, SITES.cordoba, 'Great Mosque of Córdoba', { light: 150 }),
   scholars: async (ctx) => {
     await ctx.globe();
-    await ctx.travel({ center: [46, 39], zoom: globeZoom(39) + 1.0, padding: { top: 0, left: 0, right: 0, bottom: innerHeight * 0.5 } });
+    await ctx.travel({ center: [50, 36], zoom: globeZoom(36) + 0.55, padding: { top: 0, left: 0, bottom: 0, right: innerWidth * 0.5 } });
     const pts = [
-      [[44.3661, 33.3152], '<b>Baghdad</b> <small>House of Wisdom · al-Khwarizmi, Habash</small>', 'right'],
-      [[60.6, 41.5], '<b>Khwarazm</b> <small>al-Khwarizmi, al-Biruni</small>', 'right'],
-      [[62.19, 37.66], '<b>Marw</b> <small>Habash al-Hasib</small>', 'bottom'],
-      [[68.42, 33.55], '<b>Ghazni</b> <small>al-Biruni</small>', 'right'],
-      [[36.3066, 33.5116], '<b>Damascus</b> <small>al-Khalili</small>', 'left'],
+      [[44.3661, 33.3152], '<b>Baghdad</b> <small>House of Wisdom</small>', 'bottom'],
+      [[60.6, 41.5], '<b>Khwarazm</b>', 'top'],
+      [[62.19, 37.66], '<b>Marw</b>', 'right'],
+      [[68.42, 33.55], '<b>Ghazni</b>', 'bottom'],
+      [[36.3066, 33.5116], '<b>Damascus</b>', 'left'],
     ];
-    for (const [ll, html, anchor] of pts) { if (!ctx.alive()) return; ctx.pin(ll, COLOR.mecca); ctx.label(ll, html, COLOR.mecca, { anchor }); await ctx.wait(300); }
+    for (const [ll, html, anchor] of pts) { if (!ctx.alive()) return; ctx.pin(ll, COLOR.mecca); ctx.label(ll, html, COLOR.mecca, { anchor, gap: 14 }); await ctx.wait(300); }
   },
   math: async (ctx) => {
     await ctx.globe();
-    await ctx.travel({ center: [44, 30], zoom: globeZoom(30) });
-    if (!ctx.alive()) return;
-    document.body.classList.add('mathmode');
-    mathDemo.start();
+    await ctx.travel({ center: [44, 34], zoom: globeZoom(34) });
+    ctx.fx(mathOnGlobe());
   },
   hagia: (ctx) => building(ctx, SITES.hagia, 'Hagia Sophia'),
   zayed: (ctx) => building(ctx, SITES.zayed, 'Sheikh Zayed Grand Mosque', { zoom: 16.8, L: 300, light: 210 }),
@@ -876,7 +877,7 @@ const SCENES = {
   sources: async (ctx) => {
     await ctx.globe();
     ctx.pin(KAABA, COLOR.mecca);
-    await ctx.travel({ center: [40, 30], zoom: globeZoom(30) - 1.3, spin: 3, padding: { top: 0, bottom: innerHeight * 0.66, left: 0, right: 0 } });
+    await ctx.travel({ center: [40, 30], zoom: globeZoom(30) - 0.45, spin: 3, padding: { top: 0, bottom: innerHeight * 0.42, left: 0, right: 0 } });
   },
 };
 
@@ -894,7 +895,7 @@ function renderCard(s) {
   const fig = s.image ? `<figure><img src="${cr ? cr.file : `img/${s.image}.jpg`}" alt="">${cr ? `<figcaption>${cr.author} · ${cr.license} · Wikimedia Commons</figcaption>` : ''}</figure>` : '';
   card.classList.toggle('center', s.align === 'center');
   card.classList.toggle('wide', s.layout === 'wide');
-  card.classList.toggle('side', s.layout === 'side');
+  card.classList.toggle('split', s.layout === 'split');
   card.innerHTML = fig + s.html + (s.sources ? `<div class="sources">Sources: ${s.sources}</div>` : '');
   card.classList.remove('enter'); void card.offsetWidth; card.classList.add('enter');
 }
@@ -906,7 +907,8 @@ async function go(i) {
   stopCamera();
   draw.feats = []; redraw(); clearLabels();
   if (map.getSource('finale')) map.getSource('finale').setData({ type: 'FeatureCollection', features: [] });
-  fx.clear(); spot.off(); mathDemo.stop(); document.body.classList.remove('mathmode');
+  fx.clear(); spot.off(); mathState.on = false; mathPanel.classList.remove('on');
+  if (map.getLayer('bldg')) map.setFilter('bldg', null);
   const s = state.slides[i];
   document.body.classList.toggle('cover', s.scene === 'cover');
   renderCard(s);
@@ -937,5 +939,31 @@ state.slides = parseSlides(md);
 await ready;
 setProj(0);
 state.slides.forEach((s) => { const cr = s.image && (window.CREDITS || {})[s.image]; if (cr) new Image().src = cr.file; });
+state.slides.forEach((s) => s.dom.querySelectorAll('img').forEach((im) => { new Image().src = im.getAttribute('src'); }));   // card images too
 go(Math.max(0, Math.min(state.slides.length - 1, (parseInt(location.hash.slice(1), 10) || 1) - 1)));
+
+// Preload: while the title slide is up, visit every close-up once (behind the cover) so satellite tiles and
+// 3D buildings are already in the browser cache when the talk reaches them. Clicking Begin stops it.
+async function preload() {
+  const status = document.getElementById('cover-status');
+  if (state.i !== 0) return;
+  const site = (ll, z, pitch = 55, bearing = 0) => [[ll, z - 4, 0, 0], [ll, z - 2, pitch, bearing], [ll, z, pitch, bearing]];
+  const views = [
+    [[20, 31], 3.6, 0, 0], [[36, 23], 3.4, 0, 0], [[50, 36], 3.2, 0, 0],
+    ...site(KAABA, 17.6, 60, 105), ...site(SITES.damascus.ll, 17.25), ...site(SITES.cordoba.ll, 17.2),
+    ...site(SITES.hagia.ll, 17.2), ...site(SITES.zayed.ll, 16.8),
+  ];
+  const idle = () => new Promise((res) => { const t = setTimeout(res, 9000); map.once('idle', () => { clearTimeout(t); res(); }); });
+  for (let k = 0; k < views.length; k++) {
+    if (state.i !== 0) return;
+    status.textContent = `Loading the map · ${Math.round((100 * k) / views.length)}%`;
+    const [center, zoom, pitch, bearing] = views[k];
+    map.jumpTo({ center, zoom, pitch, bearing, padding: cardPad() });
+    await idle();
+  }
+  if (state.i !== 0) return;
+  status.textContent = 'Ready'; status.classList.add('ready');
+  go(0);
+}
+preload();
 window.__qibla = { map, go, state, fx, spot };
